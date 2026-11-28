@@ -10,6 +10,7 @@ import {
   Settings,
   ClipboardCheck,
   X,
+  Undo2,
 } from 'lucide-react';
 import { STATE_META, cx, formatTime, highlightParts } from '../lib/ui.js';
 
@@ -43,6 +44,8 @@ export default function TopBar({
   sync,
   onSyncClick,
   onOpenSettings,
+  canUndo,
+  onUndo,
 }) {
   const meta = syncMeta(sync.status, sync.detail);
   const SyncIcon = meta.icon;
@@ -60,6 +63,17 @@ export default function TopBar({
               <p className="hidden text-[11px] text-ink-300 sm:block">Pack by container. Leave nothing behind.</p>
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={onUndo}
+            disabled={!canUndo}
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-ink-700 bg-ink-800/80 text-ink-300 transition hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+            title="Undo last change"
+            aria-label="Undo last change"
+          >
+            <Undo2 size={16} />
+          </button>
 
           <button
             type="button"
