@@ -9,6 +9,9 @@ import ItemRow from './ItemRow.jsx';
  */
 export function BrainDumpInput({ onAddItems }) {
   const [text, setText] = useState('');
+  const [expanded, setExpanded] = useState(
+    () => typeof window === 'undefined' || window.matchMedia('(min-width: 640px)').matches,
+  );
 
   const submit = () => {
     if (!text.trim()) return;
@@ -18,37 +21,54 @@ export function BrainDumpInput({ onAddItems }) {
 
   return (
     <div className="rounded-2xl border border-sky-200 bg-gradient-to-br from-sky-50 to-indigo-50 p-3 shadow-card sm:p-4">
-      <label htmlFor="brain-dump" className="flex items-center gap-2 text-[13px] font-semibold text-ink-700">
-        <Inbox size={16} className="text-sky-600" />
-        Brain dump — type anything, separated by commas or new lines
-      </label>
-      <div className="mt-2 flex items-end gap-2">
-        <textarea
-          id="brain-dump"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault();
-              submit();
-            }
-          }}
-          rows={2}
-          placeholder={'passport, noise-canceling headphones, meds,\ntravel adapter, rain shell'}
-          className="min-h-[3.25rem] flex-1 resize-y rounded-xl border border-ink-200 bg-white px-3 py-2 text-[15px] leading-relaxed text-ink-900 placeholder:text-ink-300 focus:border-sky-400 focus:outline-none"
-        />
+      <div className="flex items-center justify-between gap-2">
+        <label htmlFor="brain-dump" className="flex min-w-0 items-center gap-2 text-[13px] font-semibold text-ink-700">
+          <Inbox size={16} className="shrink-0 text-sky-600" />
+          <span>
+            Brain dump
+            <span className="hidden sm:inline"> — type anything, separated by commas or new lines</span>
+          </span>
+        </label>
         <button
           type="button"
-          onClick={submit}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-sky-700"
+          onClick={() => setExpanded((value) => !value)}
+          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-sky-200 bg-white/80 px-2.5 py-1.5 text-[11px] font-semibold text-sky-700 sm:hidden"
+          aria-expanded={expanded}
+          aria-controls="brain-dump-entry"
         >
-          <Plus size={16} />
-          Dump
+          <Plus size={13} />
+          {expanded ? 'Close' : 'Add items'}
         </button>
       </div>
-      <p className="mt-1.5 text-[11px] text-ink-400">
-        Enter to add · Shift+Enter for a new line · assign them to containers from the pile below
-      </p>
+      <div id="brain-dump-entry" className={expanded ? '' : 'hidden'}>
+        <div className="mt-2 flex items-end gap-2">
+          <textarea
+            id="brain-dump"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                submit();
+              }
+            }}
+            rows={2}
+            placeholder={'passport, noise-canceling headphones, meds,\ntravel adapter, rain shell'}
+            className="min-h-[3.25rem] min-w-0 flex-1 resize-y rounded-xl border border-ink-200 bg-white px-3 py-2 text-[15px] leading-relaxed text-ink-900 placeholder:text-ink-300 focus:border-sky-400 focus:outline-none"
+          />
+          <button
+            type="button"
+            onClick={submit}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-sky-700"
+          >
+            <Plus size={16} />
+            Dump
+          </button>
+        </div>
+        <p className="mt-1.5 text-[11px] text-ink-400">
+          Enter to add · Shift+Enter for a new line · assign them to containers from the pile below
+        </p>
+      </div>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { Check, Pencil, StickyNote, Trash2, X } from 'lucide-react';
+import { Check, MoreHorizontal, Pencil, StickyNote, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import { STATE_META, cx } from '../lib/ui.js';
 import { itemBreadcrumb } from '../lib/store.js';
@@ -25,6 +25,7 @@ export default function ItemRow({
   const [editing, setEditing] = useState(false);
   const [draftName, setDraftName] = useState(item.name);
   const [draftNote, setDraftNote] = useState(item.note || '');
+  const [mobileOptionsOpen, setMobileOptionsOpen] = useState(false);
 
   const startEditing = () => {
     setDraftName(item.name);
@@ -59,7 +60,7 @@ export default function ItemRow({
         e.dataTransfer.effectAllowed = 'move';
       }}
       className={cx(
-        'group rounded-xl border bg-white px-3 py-2 shadow-sm transition hover:shadow-card',
+        'group rounded-xl border bg-white px-2.5 py-2 shadow-sm transition hover:shadow-card sm:px-3',
         activeInMode ? 'border-ink-200' : 'border-ink-100 opacity-50',
       )}
     >
@@ -133,16 +134,25 @@ export default function ItemRow({
           onClick={() => onCycleState(item.id)}
           title={`${meta.hint} — tap to change`}
           className={cx(
-            'inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-1 text-[11px] font-semibold',
+            'inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-semibold sm:min-h-0 sm:px-2',
             meta.badge,
           )}
         >
           <StateIcon size={12} />
           {meta.short}
         </button>
+        <button
+          type="button"
+          onClick={() => setMobileOptionsOpen((open) => !open)}
+          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-ink-200 bg-white text-ink-500 sm:hidden"
+          aria-label={`${mobileOptionsOpen ? 'Hide' : 'Show'} options for ${item.name}`}
+          aria-expanded={mobileOptionsOpen}
+        >
+          {mobileOptionsOpen ? <X size={16} /> : <MoreHorizontal size={16} />}
+        </button>
       </div>
 
-      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+      <div className={cx('mt-2 flex flex-wrap items-center gap-1.5', !mobileOptionsOpen && 'hidden sm:flex')}>
         <ItemMoveSelect db={db} item={item} onMoveItem={onMoveItem} />
         <ModeChips db={db} kind="item" entity={item} onToggle={onToggleMode} />
         {!editing && (

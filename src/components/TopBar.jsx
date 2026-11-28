@@ -127,6 +127,7 @@ export default function TopBar({
               )}
             >
               <ClipboardCheck size={15} />
+              <span className="sm:hidden">Check</span>
               <span className="hidden sm:inline">Re-pack check</span>
             </button>
           </div>

@@ -14,7 +14,9 @@ function locationLabel(db, containerId) {
  * "Move Power Bank & Passport from Carry-On Backpack → Small Satchel for Walking Around".
  */
 export default function TransitionBanner({ db, activeModeId, onMoveItem, onMoveContainer, onMoveItemsBulk }) {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(
+    () => typeof window === 'undefined' || window.matchMedia('(min-width: 640px)').matches,
+  );
   const { itemMoves, containerMoves } = transitionPlan(db, activeModeId);
 
   if (!itemMoves.length && !containerMoves.length) return null;
@@ -52,7 +54,7 @@ export default function TransitionBanner({ db, activeModeId, onMoveItem, onMoveC
             <h3 className="text-[14px] font-semibold text-amber-900">
               Transition checklist{mode ? ` — ${mode.emoji} ${mode.name}` : ''}
             </h3>
-            <p className="text-[12px] text-amber-800/90">
+            <p className="hidden text-[12px] text-amber-800/90 sm:block">
               {mode ? `for ${mode.emoji} ${mode.name}: ` : ''}
               {summaries.map((s) => s.text).join(' · ')}
             </p>

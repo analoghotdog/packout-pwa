@@ -9,6 +9,7 @@ import {
   PackageCheck,
   CornerUpLeft,
   Boxes,
+  MoreHorizontal,
 } from 'lucide-react';
 import {
   childContainers,
@@ -58,6 +59,7 @@ export default function ContainerCard({
   const [draftName, setDraftName] = useState(container.name);
   const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState('');
+  const [mobileOptionsOpen, setMobileOptionsOpen] = useState(false);
   const [dragOver, setDragOver] = useState(false);
 
   const depth = containerDepth(db, container.id);
@@ -112,14 +114,14 @@ export default function ContainerCard({
       }}
       onDrop={handleDrop}
       className={cx(
-        'rounded-2xl border bg-white shadow-card transition',
+        'min-w-0 rounded-2xl border bg-white shadow-card transition',
         dragOver ? 'border-sky-400 ring-2 ring-sky-200' : 'border-ink-200',
         dimmed && 'opacity-45',
-        depth === 1 ? 'p-3 sm:p-4' : 'border-dashed bg-ink-50/60 p-2.5 sm:p-3',
+        depth === 1 ? 'p-2 sm:p-4' : 'border-dashed bg-ink-50/60 p-1.5 sm:p-3',
       )}
     >
       {/* header */}
-      <div className="flex items-start justify-between gap-2">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <div
             draggable={!editing}
@@ -131,7 +133,7 @@ export default function ContainerCard({
               );
               e.dataTransfer.effectAllowed = 'move';
             }}
-            className="flex items-center gap-1.5"
+            className="flex min-w-0 items-center gap-1.5"
           >
             <span className="cursor-grab text-ink-300" title="Drag to move this container">
               ⠿
@@ -168,7 +170,7 @@ export default function ContainerCard({
               </form>
             ) : (
               <h3
-                className="truncate text-[15px] font-semibold text-ink-900"
+                className="min-w-0 truncate text-[15px] font-semibold text-ink-900"
                 title={containerBreadcrumb(db, container)}
               >
                 {container.name}
@@ -194,7 +196,7 @@ export default function ContainerCard({
           </div>
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
+        <div className="flex w-full shrink-0 flex-wrap items-center justify-end gap-1 sm:w-auto">
           {!editing && (
             <button
               type="button"
@@ -202,7 +204,10 @@ export default function ContainerCard({
                 setDraftName(container.name);
                 setEditing(true);
               }}
-              className="rounded-lg border border-ink-200 bg-white p-1.5 text-ink-400 transition hover:text-ink-700"
+              className={cx(
+                'rounded-lg border border-ink-200 bg-white p-1.5 text-ink-400 transition hover:text-ink-700',
+                !mobileOptionsOpen && 'hidden sm:inline-flex',
+              )}
               title="Rename container"
             >
               <Pencil size={13} />
@@ -223,7 +228,10 @@ export default function ContainerCard({
             <button
               type="button"
               onClick={() => setAdding((v) => !v)}
-              className="rounded-lg border border-ink-200 bg-white p-1.5 text-ink-400 transition hover:text-ink-700"
+              className={cx(
+                'rounded-lg border border-ink-200 bg-white p-1.5 text-ink-400 transition hover:text-ink-700',
+                !mobileOptionsOpen && 'hidden sm:inline-flex',
+              )}
               title="Add a container inside this one"
             >
               <FolderPlus size={13} />
@@ -233,7 +241,10 @@ export default function ContainerCard({
             <button
               type="button"
               onClick={() => onMoveContainer(container.id, null)}
-              className="inline-flex items-center gap-1 rounded-lg border border-ink-200 bg-white px-2 py-1.5 text-[11px] text-ink-500 transition hover:text-ink-800"
+              className={cx(
+                'inline-flex items-center gap-1 rounded-lg border border-ink-200 bg-white px-2 py-1.5 text-[11px] text-ink-500 transition hover:text-ink-800',
+                !mobileOptionsOpen && 'hidden sm:inline-flex',
+              )}
               title="Take out / move to top level"
             >
               <CornerUpLeft size={12} />
@@ -247,10 +258,23 @@ export default function ContainerCard({
                 onDeleteContainer(container.id);
               }
             }}
-            className="rounded-lg border border-ink-200 bg-white p-1.5 text-ink-400 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+            className={cx(
+              'rounded-lg border border-ink-200 bg-white p-1.5 text-ink-400 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600',
+              !mobileOptionsOpen && 'hidden sm:inline-flex',
+            )}
             title="Delete container"
           >
             <Trash2 size={13} />
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileOptionsOpen((open) => !open)}
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-ink-200 bg-white text-ink-500 sm:hidden"
+            title={mobileOptionsOpen ? 'Hide container options' : 'Show container options'}
+            aria-label={`${mobileOptionsOpen ? 'Hide' : 'Show'} options for ${container.name}`}
+            aria-expanded={mobileOptionsOpen}
+          >
+            {mobileOptionsOpen ? <X size={15} /> : <MoreHorizontal size={15} />}
           </button>
         </div>
       </div>
@@ -280,7 +304,7 @@ export default function ContainerCard({
       )}
 
       {/* mode assignment + quick move */}
-      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+      <div className={cx('mt-2 flex flex-wrap items-center gap-1.5', !mobileOptionsOpen && 'hidden sm:flex')}>
         <ModeChips db={db} kind="container" entity={container} onToggle={onToggleMode} />
         {container.parentId || containerMoveTargets(db, container.id).length > 0 ? (
           <ContainerMoveSelect db={db} container={container} onMoveContainer={onMoveContainer} />
@@ -289,7 +313,7 @@ export default function ContainerCard({
 
       {/* nested containers */}
       {children.length > 0 && (
-        <div className={cx('mt-3 space-y-2', depth >= 1 && 'border-l-2 border-ink-100 pl-2 sm:pl-3')}>
+        <div className={cx('mt-3 space-y-2', depth >= 1 && 'border-l-2 border-ink-100 pl-1 sm:pl-3')}>
           {children.map((child) => (
             <ContainerCard
               key={child.id}

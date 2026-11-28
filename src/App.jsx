@@ -335,7 +335,7 @@ export default function App() {
         {hasAnything ? (
           <>
             {topLevel.length > 0 ? (
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid min-w-0 gap-3 sm:grid-cols-2">
                 {topLevel.map((container) => (
                   <ContainerCard
                     key={container.id}
@@ -522,8 +522,19 @@ function StatsStrip({ db, stats, activeModeId, isAll, roomCheck }) {
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
+        {chips.slice(0, 2).map((chip) => (
+          <span
+            key={`mobile-${chip.label}`}
+            className={cx('rounded-full px-2.5 py-1 text-[11px] font-semibold sm:hidden', chip.cls)}
+          >
+            {chip.label}
+          </span>
+        ))}
         {chips.map((chip) => (
-          <span key={chip.label} className={cx('rounded-full px-2.5 py-1 text-[11px] font-semibold', chip.cls)}>
+          <span
+            key={chip.label}
+            className={cx('hidden rounded-full px-2.5 py-1 text-[11px] font-semibold sm:inline-flex', chip.cls)}
+          >
             {chip.label}
           </span>
         ))}
@@ -549,14 +560,16 @@ function AddTopLevelContainer({ onAddContainer }) {
         value={name}
         onChange={(e) => setName(e.target.value)}
         placeholder="+ New top-level container (e.g. “Checked Suitcase”, “Daypack”)"
-        className="flex-1 rounded-xl border border-transparent bg-transparent px-2.5 py-2 text-[14px] text-ink-800 placeholder:text-ink-400 focus:border-sky-300 focus:bg-white focus:outline-none"
+        className="min-w-0 flex-1 rounded-xl border border-transparent bg-transparent px-2.5 py-2 text-[14px] text-ink-800 placeholder:text-ink-400 focus:border-sky-300 focus:bg-white focus:outline-none"
       />
       <button
         type="submit"
-        className="inline-flex items-center gap-1.5 rounded-xl bg-ink-900 px-4 py-2 text-[13px] font-semibold text-white"
+        className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-ink-900 px-3 py-2 text-[13px] font-semibold text-white sm:px-4"
+        aria-label="Add top-level container"
       >
         <Sparkles size={14} />
-        Add container
+        <span className="sm:hidden">Add</span>
+        <span className="hidden sm:inline">Add container</span>
       </button>
     </form>
   );
