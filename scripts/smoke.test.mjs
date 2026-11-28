@@ -24,7 +24,7 @@ import {
 } from '../src/lib/store.js';
 import { sampleDb } from '../src/lib/sampleData.js';
 import { packItems, packSubtree } from '../src/lib/store.js';
-import { getSyncAction } from '../src/lib/syncPolicy.js';
+import { compareItemCopies, countItemStates, getSyncAction } from '../src/lib/syncPolicy.js';
 
 let passed = 0;
 const check = (name, fn) => {
@@ -214,6 +214,38 @@ check('packItems with out-state covers room-check bulk actions', () => {
   const ids = db.items.filter((i) => i.state !== 'packed').map((i) => i.id);
   db = packItems(db, ids, ['unpacked', 'out']);
   assert.equal(db.items.filter((i) => i.state !== 'packed').length, 0);
+});
+
+check('sync conflict comparison counts states and identifies item differences', () => {
+  const local = sampleDb();
+  const remote = JSON.parse(JSON.stringify(local));
+
+  remote.items = remote.items.filter((item) => item.id !== 'i-umbrella');
+  remote.items.push({
+    id: 'i-drive-only',
+    name: 'Drive-only item',
+    containerId: 'c-tech',
+    state: 'out',
+  });
+  const passport = remote.items.find((item) => item.id === 'i-passport');
+  passport.state = 'unpacked';
+  passport.containerId = 'c-satchel';
+
+  assert.deepEqual(countItemStates(local), {
+    packed: local.items.filter((item) => item.state === 'packed').length,
+    unpacked: local.items.filter((item) => item.state === 'unpacked').length,
+    out: local.items.filter((item) => item.state === 'out').length,
+  });
+
+  const diff = compareItemCopies(local, remote);
+  assert.deepEqual(diff.missingFromLocal.map((item) => item.id), ['i-drive-only']);
+  assert.deepEqual(diff.missingFromRemote.map((item) => item.id), ['i-umbrella']);
+  assert.ok(diff.changedState.some((item) => item.id === 'i-passport'));
+  assert.ok(diff.movedContainers.some((item) => item.id === 'i-passport'));
+
+  const move = diff.movedContainers.find((item) => item.id === 'i-passport');
+  assert.equal(move.localContainer, 'Carry-On Backpack');
+  assert.equal(move.remoteContainer, 'Small Satchel');
 });
 
 console.log(`\n${passed} checks passed.`);

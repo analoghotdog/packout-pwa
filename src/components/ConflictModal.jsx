@@ -1,9 +1,26 @@
 import { Download } from 'lucide-react';
 import Modal from './Modal.jsx';
+import { compareItemCopies, countItemStates } from '../lib/syncPolicy.js';
 
 function summarize(db) {
-  const packed = db.items.filter((item) => item.state === 'packed').length;
-  return `${packed} packed · ${db.items.length} items · ${db.containers.length} containers`;
+  const counts = countItemStates(db);
+  return `${counts.packed} packed · ${counts.unpacked} unpacked · ${counts.out} out · ${db.containers.length} containers`;
+}
+
+function DiffSection({ title, items, renderItem, tone = 'text-ink-700' }) {
+  if (!items.length) return null;
+  return (
+    <section className="border-t border-ink-100 px-4 py-3 sm:px-5">
+      <h3 className="text-[12px] font-semibold text-ink-800">{title}</h3>
+      <ul className="mt-2 space-y-1.5">
+        {items.map((item) => (
+          <li key={item.id} className={`text-[12px] leading-relaxed ${tone}`}>
+            {renderItem(item)}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 }
 
 /**
@@ -13,9 +30,15 @@ function summarize(db) {
 export default function ConflictModal({ conflict, onResolve, onDismiss, onExport }) {
   if (!conflict) return null;
   const { remote, local, firstSync } = conflict;
+  const diff = compareItemCopies(local, remote);
+  const hasDifferences =
+    diff.missingFromLocal.length ||
+    diff.missingFromRemote.length ||
+    diff.changedState.length ||
+    diff.movedContainers.length;
 
   return (
-    <Modal open={Boolean(conflict)} onClose={onDismiss} title="Which copy should win?">
+    <Modal open={Boolean(conflict)} onClose={onDismiss} title="Which copy should win?" wide>
       <p className="text-[13px] leading-relaxed text-ink-600">
         {firstSync
           ? 'This browser has no sync history for this Drive file. Choose which copy to keep before syncing; the other one is replaced.'
@@ -48,6 +71,48 @@ export default function ConflictModal({ conflict, onResolve, onDismiss, onExport
             Use Drive copy
           </button>
         </div>
+      </div>
+
+      <div className="mt-4 overflow-hidden rounded-2xl border border-ink-200">
+        <div className="flex items-center justify-between border-b border-ink-100 bg-ink-50/70 px-4 py-3 sm:px-5">
+          <h2 className="text-[13px] font-semibold text-ink-800">What is different</h2>
+          <p className="text-[11px] text-ink-500">
+            {hasDifferences ? 'Compared by item ID' : 'No item differences'}
+          </p>
+        </div>
+
+        {!hasDifferences && (
+          <p className="px-4 py-4 text-[12px] text-ink-600 sm:px-5">
+            Item counts match, and no item is missing or moved.
+          </p>
+        )}
+
+        <DiffSection
+          title="Missing from this device"
+          items={diff.missingFromLocal}
+          renderItem={(item) => <><strong>{item.name}</strong> — exists in Google Drive</>}
+          tone="text-indigo-700"
+        />
+        <DiffSection
+          title="Missing from Google Drive"
+          items={diff.missingFromRemote}
+          renderItem={(item) => <><strong>{item.name}</strong> — exists on this device</>}
+          tone="text-sky-700"
+        />
+        <DiffSection
+          title="Changed state"
+          items={diff.changedState}
+          renderItem={(item) => (
+            <><strong>{item.name}</strong> — device: {item.localState}; Drive: {item.remoteState}</>
+          )}
+        />
+        <DiffSection
+          title="Moved containers"
+          items={diff.movedContainers}
+          renderItem={(item) => (
+            <><strong>{item.name}</strong> — device: {item.localContainer}; Drive: {item.remoteContainer}</>
+          )}
+        />
       </div>
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
