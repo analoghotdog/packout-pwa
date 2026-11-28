@@ -477,7 +477,12 @@ export default function App() {
         onAddMode={onAddMode}
       />
 
-      <ConflictModal conflict={sync.conflict} onResolve={sync.resolveConflict} />
+      <ConflictModal
+        conflict={sync.conflict}
+        onResolve={sync.resolveConflict}
+        onDismiss={sync.dismissConflict}
+        onExport={onExport}
+      />
     </div>
   );
 }

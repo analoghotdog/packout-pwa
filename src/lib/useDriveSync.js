@@ -27,6 +27,7 @@ export function useDriveSync({ db, setDb, onNotice }) {
   const [lastSyncAt, setLastSyncAt] = useState(null);
   const [connected, setConnected] = useState(false);
   const [conflict, setConflict] = useState(null); // { remote, local }
+  const [conflictVisible, setConflictVisible] = useState(false);
 
   const dbRef = useRef(db);
   const fileIdRef = useRef(null);
@@ -49,6 +50,11 @@ export function useDriveSync({ db, setDb, onNotice }) {
   const syncNow = useCallback(
     async ({ interactive = true } = {}) => {
       if (syncingRef.current) return;
+      if (conflict) {
+        setConflictVisible(true);
+        setStatus('conflict');
+        return;
+      }
       if (!navigator.onLine) {
         setStatus('offline');
         setDetail('No network connection');
@@ -91,6 +97,7 @@ export function useDriveSync({ db, setDb, onNotice }) {
 
         if (action === 'conflict') {
           setConflict({ remote: remoteDb, local, firstSync: !hasBaseline });
+          setConflictVisible(true);
           setStatus('conflict');
           setDetail(
             hasBaseline
@@ -132,7 +139,7 @@ export function useDriveSync({ db, setDb, onNotice }) {
         syncingRef.current = false;
       }
     },
-    [markSynced, notice, setDb],
+    [conflict, markSynced, notice, setDb],
   );
 
   /** Interactive sign-in. */
@@ -164,12 +171,18 @@ export function useDriveSync({ db, setDb, onNotice }) {
     setStatus('disconnected');
     setDetail('');
     setConflict(null);
+    setConflictVisible(false);
+  }, []);
+
+  const dismissConflict = useCallback(() => {
+    setConflictVisible(false);
   }, []);
 
   const resolveConflict = useCallback(
     async (choice) => {
       const current = conflict;
       setConflict(null);
+      setConflictVisible(false);
       if (!current) return;
       if (choice === 'remote') {
         setDb(current.remote);
@@ -251,7 +264,8 @@ export function useDriveSync({ db, setDb, onNotice }) {
     detail,
     lastSyncAt,
     connected,
-    conflict,
+    conflict: conflictVisible ? conflict : null,
+    dismissConflict,
     connect,
     disconnect,
     syncNow,

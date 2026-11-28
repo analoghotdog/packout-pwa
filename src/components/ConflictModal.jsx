@@ -1,3 +1,4 @@
+import { Download } from 'lucide-react';
 import Modal from './Modal.jsx';
 
 function summarize(db) {
@@ -8,12 +9,12 @@ function summarize(db) {
  * The user explicitly chooses which copy to keep when Drive and this device
  * have not yet been reconciled.
  */
-export default function ConflictModal({ conflict, onResolve }) {
+export default function ConflictModal({ conflict, onResolve, onDismiss, onExport }) {
   if (!conflict) return null;
   const { remote, local, firstSync } = conflict;
 
   return (
-    <Modal open={Boolean(conflict)} onClose={() => {}} title="Which copy should win?">
+    <Modal open={Boolean(conflict)} onClose={onDismiss} title="Which copy should win?">
       <p className="text-[13px] leading-relaxed text-ink-600">
         {firstSync
           ? 'This browser has no sync history for this Drive file. Choose which copy to keep before syncing; the other one is replaced.'
@@ -48,9 +49,17 @@ export default function ConflictModal({ conflict, onResolve }) {
         </div>
       </div>
 
-      <p className="mt-3 text-[11px] text-ink-400">
-        Tip: export a JSON backup from Settings first if you're not sure.
-      </p>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[11px] text-ink-400">Sync stays paused if you close this dialog without choosing.</p>
+        <button
+          type="button"
+          onClick={onExport}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-ink-200 bg-white px-3 py-2 text-[12px] font-medium text-ink-600 transition hover:border-sky-300 hover:text-sky-700"
+        >
+          <Download size={13} />
+          Export device copy
+        </button>
+      </div>
     </Modal>
   );
 }
