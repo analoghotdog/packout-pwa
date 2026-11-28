@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   FolderPlus,
   Pencil,
@@ -70,6 +70,11 @@ export default function ContainerCard({
   onToggleExpanded,
   onSelectContainer,
   expandedContainerIds,
+  compact = false,
+  selectedCount = 0,
+  selectedIds = new Set(),
+  onMoveItemsTo,
+  onExpand,
 }) {
   const [editing, setEditing] = useState(false);
   const [draftName, setDraftName] = useState(container.name);
@@ -79,6 +84,23 @@ export default function ContainerCard({
   const [newName, setNewName] = useState('');
   const [mobileOptionsOpen, setMobileOptionsOpen] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  const [moveHighlight, setMoveHighlight] = useState(false);
+  const moveHighlightTimer = useRef(null);
+  const springLoadTimer = useRef(null);
+
+  useEffect(
+    () => () => {
+      if (moveHighlightTimer.current) clearTimeout(moveHighlightTimer.current);
+      if (springLoadTimer.current) clearTimeout(springLoadTimer.current);
+    },
+    [],
+  );
+
+  const highlightMovedInto = () => {
+    setMoveHighlight(true);
+    if (moveHighlightTimer.current) clearTimeout(moveHighlightTimer.current);
+    moveHighlightTimer.current = setTimeout(() => setMoveHighlight(false), 600);
+  };
 
   const depth = containerDepth(db, container.id);
   const children = childContainers(db, container.id).filter((c) =>
@@ -110,11 +132,17 @@ export default function ContainerCard({
     e.preventDefault();
     e.stopPropagation();
     setDragOver(false);
+    if (springLoadTimer.current) clearTimeout(springLoadTimer.current);
+    springLoadTimer.current = null;
     const raw = e.dataTransfer.getData('application/x-packout');
     if (!raw) return;
     try {
       const payload = JSON.parse(raw);
       if (payload.kind === 'item') onMoveItem(payload.id, container.id);
+      if (payload.kind === 'items') {
+        onMoveItemsTo(payload.ids, container.id);
+        if (!expanded) highlightMovedInto();
+      }
       if (payload.kind === 'container') onMoveContainer(payload.id, container.id);
     } catch {
       /* ignore malformed payloads */
@@ -128,14 +156,27 @@ export default function ContainerCard({
         e.stopPropagation();
         setDragOver(true);
       }}
+      onDragEnter={() => {
+        if (compact && !expanded && children.length && onExpand && !springLoadTimer.current) {
+          springLoadTimer.current = setTimeout(() => {
+            springLoadTimer.current = null;
+            onExpand(container.id);
+          }, 600);
+        }
+      }}
       onDragLeave={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) setDragOver(false);
+        if (!e.currentTarget.contains(e.relatedTarget)) {
+          setDragOver(false);
+          if (springLoadTimer.current) clearTimeout(springLoadTimer.current);
+          springLoadTimer.current = null;
+        }
       }}
       onDrop={handleDrop}
       className={cx(
         'min-w-0 rounded-2xl border bg-white shadow-card transition',
         className,
         dragOver ? 'border-sky-400 ring-2 ring-sky-200' : 'border-ink-200',
+        moveHighlight && 'ring-2 ring-emerald-300',
         dimmed && 'opacity-45',
         depth === 1 ? 'p-2 sm:p-4' : 'border-dashed bg-ink-50/60 p-1.5 sm:p-3',
       )}
@@ -279,7 +320,7 @@ export default function ContainerCard({
         </div>
 
         <div className="flex w-full shrink-0 flex-wrap items-center justify-end gap-1 sm:w-auto">
-          {!editing && (
+          {(!compact || expanded) && !editing && (
             <button
               type="button"
               onClick={() => {
@@ -308,7 +349,19 @@ export default function ContainerCard({
               Pack all ({toPackCount})
             </button>
           )}
-          {depth < MAX_CONTAINER_DEPTH && (
+          {selectedCount > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                onMoveItemsTo(selectedIds, container.id);
+                if (!expanded) highlightMovedInto();
+              }}
+              className="inline-flex items-center gap-1 rounded-lg bg-sky-600 px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-sky-700"
+            >
+              Move {selectedCount} here
+            </button>
+          )}
+          {(!compact || expanded) && depth < MAX_CONTAINER_DEPTH && (
             <button
               type="button"
               onClick={() => setAdding((v) => !v)}
@@ -321,7 +374,7 @@ export default function ContainerCard({
               <FolderPlus size={13} />
             </button>
           )}
-          {container.parentId && (
+          {(!compact || expanded) && container.parentId && (
             <button
               type="button"
               onClick={() => onMoveContainer(container.id, null)}
@@ -335,31 +388,35 @@ export default function ContainerCard({
               Take out
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => {
-              if (window.confirm(`Delete "${container.name}"? Items inside move up one level.`)) {
-                onDeleteContainer(container.id);
-              }
-            }}
-            className={cx(
-              'rounded-lg border border-ink-200 bg-white p-1.5 text-ink-400 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600',
-              !mobileOptionsOpen && 'hidden sm:inline-flex',
-            )}
-            title="Delete container"
-          >
-            <Trash2 size={13} />
-          </button>
-          <button
-            type="button"
-            onClick={() => setMobileOptionsOpen((open) => !open)}
-            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-ink-200 bg-white text-ink-500 sm:hidden"
-            title={mobileOptionsOpen ? 'Hide container options' : 'Show container options'}
-            aria-label={`${mobileOptionsOpen ? 'Hide' : 'Show'} options for ${container.name}`}
-            aria-expanded={mobileOptionsOpen}
-          >
-            {mobileOptionsOpen ? <X size={15} /> : <MoreHorizontal size={15} />}
-          </button>
+          {(!compact || expanded) && (
+            <button
+              type="button"
+              onClick={() => {
+                if (window.confirm(`Delete "${container.name}"? Items inside move up one level.`)) {
+                  onDeleteContainer(container.id);
+                }
+              }}
+              className={cx(
+                'rounded-lg border border-ink-200 bg-white p-1.5 text-ink-400 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600',
+                !mobileOptionsOpen && 'hidden sm:inline-flex',
+              )}
+              title="Delete container"
+            >
+              <Trash2 size={13} />
+            </button>
+          )}
+          {(!compact || expanded) && (
+            <button
+              type="button"
+              onClick={() => setMobileOptionsOpen((open) => !open)}
+              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-ink-200 bg-white text-ink-500 sm:hidden"
+              title={mobileOptionsOpen ? 'Hide container options' : 'Show container options'}
+              aria-label={`${mobileOptionsOpen ? 'Hide' : 'Show'} options for ${container.name}`}
+              aria-expanded={mobileOptionsOpen}
+            >
+              {mobileOptionsOpen ? <X size={15} /> : <MoreHorizontal size={15} />}
+            </button>
+          )}
         </div>
       </div>
 
@@ -373,7 +430,7 @@ export default function ContainerCard({
       )}
 
       {/* add sub-container form */}
-      {adding && (
+      {adding && (!compact || expanded) && (
         <form
           className="mt-2 flex items-center gap-1.5"
           onSubmit={(e) => {
@@ -397,12 +454,14 @@ export default function ContainerCard({
       )}
 
       {/* mode assignment + quick move */}
-      <div className={cx('mt-2 flex flex-wrap items-center gap-1.5', !mobileOptionsOpen && 'hidden sm:flex')}>
-        <ModeChips db={db} kind="container" entity={container} onToggle={onToggleMode} />
-        {container.parentId || containerMoveTargets(db, container.id).length > 0 ? (
-          <ContainerMoveSelect db={db} container={container} onMoveContainer={onMoveContainer} />
-        ) : null}
-      </div>
+      {(!compact || expanded) && (
+        <div className={cx('mt-2 flex flex-wrap items-center gap-1.5', !mobileOptionsOpen && 'hidden sm:flex')}>
+          <ModeChips db={db} kind="container" entity={container} onToggle={onToggleMode} />
+          {container.parentId || containerMoveTargets(db, container.id).length > 0 ? (
+            <ContainerMoveSelect db={db} container={container} onMoveContainer={onMoveContainer} />
+          ) : null}
+        </div>
+      )}
 
       {/* nested containers */}
       {expanded && children.length > 0 && (
@@ -428,6 +487,11 @@ export default function ContainerCard({
               onToggleExpanded={onToggleExpanded}
               onSelectContainer={onSelectContainer}
               expandedContainerIds={expandedContainerIds}
+              compact={compact}
+              selectedCount={selectedCount}
+              selectedIds={selectedIds}
+              onMoveItemsTo={onMoveItemsTo}
+              onExpand={onExpand}
             />
           ))}
         </div>
