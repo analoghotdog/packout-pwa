@@ -12,7 +12,7 @@ import ContainerCard, { hasVisibleContent } from './components/ContainerCard.jsx
 import SettingsModal from './components/SettingsModal.jsx';
 import ModesModal from './components/ModesModal.jsx';
 import ConflictModal from './components/ConflictModal.jsx';
-import { ClipboardCheck, Sparkles, PackageOpen, Check, Download, Undo2 } from 'lucide-react';
+import { ClipboardCheck, Sparkles, PackageOpen, Check, Download, Undo2, ChevronsUp, ChevronsDown } from 'lucide-react';
 
 export default function App() {
   const [db, setDb] = useState(() => S.loadDb());
@@ -20,11 +20,14 @@ export default function App() {
   const [roomCheck, setRoomCheck] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [modesOpen, setModesOpen] = useState(false);
+  const [focusedContainerId, setFocusedContainerId] = useState(null);
+  const [expandedContainerIds, setExpandedContainerIds] = useState(new Set());
   const [toast, setToast] = useState(null); // { message, actionLabel, onAction }
   const [installPrompt, setInstallPrompt] = useState(null);
   const [updateReady, setUpdateReady] = useState(false);
   const toastTimer = useRef(null);
   const undoStack = useRef([]);
+  const knownContainerIds = useRef(new Set());
   const dbRef = useRef(db);
   dbRef.current = db;
 
@@ -65,6 +68,19 @@ export default function App() {
     S.saveDb(db);
     pushSnapshot(db);
   }, [db, pushSnapshot]);
+
+  useEffect(() => {
+    setExpandedContainerIds((current) => {
+      const validIds = new Set(db.containers.map((container) => container.id));
+      const next = new Set([...current].filter((id) => validIds.has(id)));
+      for (const id of validIds) {
+        if (!knownContainerIds.current.size || !knownContainerIds.current.has(id)) next.add(id);
+      }
+      knownContainerIds.current = validIds;
+      return next;
+    });
+    if (focusedContainerId && !S.getContainer(db, focusedContainerId)) setFocusedContainerId(null);
+  }, [db]);
 
   // PWA lifecycle: update available + install prompt.
   useEffect(() => {
@@ -247,6 +263,40 @@ export default function App() {
   const roomItems = S.roomCheckItems(db);
   const hasAnything = db.items.length > 0 || db.containers.length > 0;
 
+  const focusedContainer = focusedContainerId ? S.getContainer(db, focusedContainerId) : null;
+  const focusedBreadcrumb = focusedContainer ? S.containerBreadcrumb(db, focusedContainer) : '';
+
+  const toggleContainerExpanded = (containerId) => {
+    setExpandedContainerIds((current) => {
+      const next = new Set(current);
+      if (next.has(containerId)) next.delete(containerId);
+      else next.add(containerId);
+      return next;
+    });
+  };
+
+  const expandAllContainers = () => {
+    setExpandedContainerIds(new Set(db.containers.map((container) => container.id)));
+  };
+
+  const collapseAllContainers = () => {
+    setExpandedContainerIds(new Set());
+  };
+
+  const selectContainer = (containerId) => {
+    setFocusedContainerId(containerId);
+    setExpandedContainerIds((current) => {
+      const next = new Set(current);
+      next.add(containerId);
+      let container = S.getContainer(db, containerId);
+      while (container?.parentId) {
+        next.add(container.parentId);
+        container = S.getContainer(db, container.parentId);
+      }
+      return next;
+    });
+  };
+
   const onSyncClick = () => {
     if (sync.connected) sync.syncNow({ interactive: true });
     else if (!sync.getClientId()) setSettingsOpen(true);
@@ -334,6 +384,40 @@ export default function App() {
         {/* containers */}
         {hasAnything ? (
           <>
+            <div className="flex min-w-0 items-center gap-2">
+              {focusedContainer ? (
+                <button
+                  type="button"
+                  onClick={() => setFocusedContainerId(null)}
+                  className="min-w-0 flex-1 truncate rounded-xl border border-ink-200 bg-white px-3 py-2 text-left text-[12px] text-ink-600"
+                  title={focusedBreadcrumb}
+                  aria-label={`Clear breadcrumb: ${focusedBreadcrumb}`}
+                >
+                  {focusedBreadcrumb}
+                </button>
+              ) : (
+                <div className="flex-1" />
+              )}
+              <button
+                type="button"
+                onClick={expandAllContainers}
+                className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-xl border border-ink-200 bg-white px-2.5 text-[11px] font-medium text-ink-600"
+                title="Expand all containers"
+              >
+                <ChevronsDown size={13} />
+                <span className="hidden sm:inline">Expand all</span>
+              </button>
+              <button
+                type="button"
+                onClick={collapseAllContainers}
+                className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-xl border border-ink-200 bg-white px-2.5 text-[11px] font-medium text-ink-600"
+                title="Collapse all containers"
+              >
+                <ChevronsUp size={13} />
+                <span className="hidden sm:inline">Collapse all</span>
+              </button>
+            </div>
+
             {topLevel.length > 0 ? (
               <div className="grid min-w-0 gap-3 sm:grid-cols-2">
                 {topLevel.map((container) => (
@@ -341,6 +425,10 @@ export default function App() {
                     key={container.id}
                     db={db}
                     container={container}
+                    expanded={expandedContainerIds.has(container.id)}
+                    expandedContainerIds={expandedContainerIds}
+                    onToggleExpanded={toggleContainerExpanded}
+                    onSelectContainer={selectContainer}
                     roomCheck={roomCheck}
                     activeModeId={activeModeId}
                     onAddContainer={onAddContainer}

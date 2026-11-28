@@ -6,6 +6,7 @@ import {
   WifiOff,
   AlertCircle,
   AlertTriangle,
+  CloudCog,
   Settings,
   ClipboardCheck,
   X,
@@ -18,6 +19,8 @@ function syncMeta(status, detail) {
       return { icon: Loader2, label: 'Syncing…', cls: 'text-sky-200', spin: true };
     case 'synced':
       return { icon: Cloud, label: 'Synced', cls: 'text-emerald-300' };
+    case 'pending':
+      return { icon: CloudCog, label: 'Pending', cls: 'text-amber-300' };
     case 'offline':
       return { icon: WifiOff, label: 'Offline', cls: 'text-amber-300' };
     case 'error':
@@ -63,13 +66,14 @@ export default function TopBar({
             onClick={onSyncClick}
             disabled={sync.status === 'syncing'}
             title={sync.detail || sync.label || 'Google Drive sync'}
+            aria-live="polite"
             className={cx(
               'ml-auto inline-flex items-center gap-1.5 rounded-full border border-ink-700 bg-ink-800/80 px-3 py-2 text-[12px] font-medium transition hover:border-ink-600 disabled:opacity-60',
               meta.cls,
             )}
           >
             <SyncIcon size={14} className={meta.spin ? 'animate-spin' : ''} />
-            <span className="hidden sm:inline">{meta.label}</span>
+            <span className="text-[11px] sm:text-[12px]">{meta.label}</span>
             {sync.status === 'synced' && sync.lastSyncAt ? (
               <span className="text-ink-400">· {formatTime(sync.lastSyncAt)}</span>
             ) : null}

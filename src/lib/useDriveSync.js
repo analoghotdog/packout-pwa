@@ -22,7 +22,7 @@ import { getSyncAction } from './syncPolicy.js';
 const AUTO_SYNC_DELAY_MS = 2500;
 
 export function useDriveSync({ db, setDb, onNotice }) {
-  const [status, setStatus] = useState('disconnected'); // disconnected | syncing | synced | offline | error | conflict
+  const [status, setStatus] = useState('disconnected'); // disconnected | pending | syncing | synced | offline | error | conflict
   const [detail, setDetail] = useState('');
   const [lastSyncAt, setLastSyncAt] = useState(null);
   const [connected, setConnected] = useState(false);
@@ -231,6 +231,15 @@ export function useDriveSync({ db, setDb, onNotice }) {
   // Debounced auto-sync whenever local state changes.
   useEffect(() => {
     if (!connected || conflict) return;
+    if (syncedSnapshotRef.current !== db.lastUpdated) {
+      if (navigator.onLine) {
+        setStatus('pending');
+        setDetail('Local changes waiting to sync');
+      } else {
+        setStatus('offline');
+        setDetail('No network connection — changes are saved locally');
+      }
+    }
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = setTimeout(() => {
       syncNow({ interactive: false });

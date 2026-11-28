@@ -10,6 +10,8 @@ import {
   CornerUpLeft,
   Boxes,
   MoreHorizontal,
+  ChevronDown,
+  ChevronRight,
 } from 'lucide-react';
 import {
   childContainers,
@@ -54,6 +56,10 @@ export default function ContainerCard({
   onDeleteItem,
   onToggleMode,
   onPackSubtree,
+  expanded = true,
+  onToggleExpanded,
+  onSelectContainer,
+  expandedContainerIds,
 }) {
   const [editing, setEditing] = useState(false);
   const [draftName, setDraftName] = useState(container.name);
@@ -138,6 +144,18 @@ export default function ContainerCard({
             <span className="cursor-grab text-ink-300" title="Drag to move this container">
               ⠿
             </span>
+            {onToggleExpanded ? (
+              <button
+                type="button"
+                onClick={() => onToggleExpanded(container.id)}
+                className="shrink-0 rounded p-0.5 text-ink-400 transition hover:text-ink-700"
+                aria-label={`${expanded ? 'Collapse' : 'Expand'} ${container.name}`}
+                aria-expanded={expanded}
+                title={`${expanded ? 'Collapse' : 'Expand'} ${container.name}`}
+              >
+                {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+              </button>
+            ) : null}
             {depth > 1 ? <Boxes size={14} className="shrink-0 text-ink-400" /> : null}
             {editing ? (
               <form
@@ -173,13 +191,17 @@ export default function ContainerCard({
                 className="min-w-0 truncate text-[15px] font-semibold text-ink-900"
                 title={containerBreadcrumb(db, container)}
               >
-                {container.name}
+                <button
+                  type="button"
+                  onClick={() => onSelectContainer?.(container.id)}
+                  className="min-w-0 truncate text-left"
+                  title={`View ${container.name} breadcrumb`}
+                >
+                  {container.name}
+                </button>
               </h3>
             )}
           </div>
-          {depth > 1 ? (
-            <p className="ml-5 truncate text-[11px] text-ink-400">{containerBreadcrumb(db, container)}</p>
-          ) : null}
           <div className="ml-5 mt-1 flex items-center gap-2">
             <div className="h-1.5 w-20 overflow-hidden rounded-full bg-ink-100" title={`${sub.percent}% packed (whole subtree)`}>
               <div
@@ -312,7 +334,7 @@ export default function ContainerCard({
       </div>
 
       {/* nested containers */}
-      {children.length > 0 && (
+      {expanded && children.length > 0 && (
         <div className={cx('mt-3 space-y-2', depth >= 1 && 'border-l-2 border-ink-100 pl-1 sm:pl-3')}>
           {children.map((child) => (
             <ContainerCard
@@ -331,13 +353,17 @@ export default function ContainerCard({
               onDeleteItem={onDeleteItem}
               onToggleMode={onToggleMode}
               onPackSubtree={onPackSubtree}
+              expanded={expandedContainerIds ? expandedContainerIds.has(child.id) : true}
+              onToggleExpanded={onToggleExpanded}
+              onSelectContainer={onSelectContainer}
+              expandedContainerIds={expandedContainerIds}
             />
           ))}
         </div>
       )}
 
       {/* items */}
-      {items.length > 0 && (
+      {expanded && items.length > 0 && (
         <div className="mt-2 space-y-1.5">
           {items.map((item) => (
             <ItemRow
@@ -355,7 +381,7 @@ export default function ContainerCard({
         </div>
       )}
 
-      {items.length === 0 && children.length === 0 && (
+      {expanded && items.length === 0 && children.length === 0 && (
         <p className="mt-2 flex items-center gap-1.5 rounded-xl border border-dashed border-ink-200 px-3 py-3 text-[12px] text-ink-400">
           <PackageOpen size={14} />
           Empty — drag items here or use an item's “Move” menu.
