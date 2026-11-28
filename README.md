@@ -76,6 +76,9 @@ npm run build
 # upload dist/ to your host
 ```
 
+The GitHub Pages workflow builds the app and publishes `dist/` automatically
+when changes are pushed to `main`.
+
 After deploying, add the deployed origin to your OAuth Client ID's
 **Authorized JavaScript origins** (see [SETUP_GOOGLE_DRIVE.md](./SETUP_GOOGLE_DRIVE.md)).
 
