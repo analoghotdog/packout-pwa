@@ -35,9 +35,11 @@ export default function App() {
   const [focusedContainerId, setFocusedContainerId] = useState(null);
   const [expandedContainerIds, setExpandedContainerIds] = useState(new Set());
   const [toast, setToast] = useState(null); // { message, actionLabel, onAction }
+  const [undoDepth, setUndoDepth] = useState(0);
   const [installPrompt, setInstallPrompt] = useState(null);
   const [updateReady, setUpdateReady] = useState(false);
   const toastTimer = useRef(null);
+  const toastPausedRef = useRef(false);
   const undoStack = useRef([]);
   const knownContainerIds = useRef(new Set());
   const dbRef = useRef(db);
@@ -46,20 +48,39 @@ export default function App() {
   tripCatalogRef.current = tripCatalog;
 
   /* ---------------- toasts + undo ---------------- */
+  const scheduleToastDismiss = useCallback((duration) => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    if (!toastPausedRef.current) {
+      toastTimer.current = setTimeout(() => setToast(null), duration);
+    }
+  }, []);
+
   const showToast = useCallback((message, action = null) => {
     setToast({ message, action });
+    scheduleToastDismiss(action ? 6000 : 2800);
+  }, [scheduleToastDismiss]);
+
+  const pauseToastDismiss = () => {
+    toastPausedRef.current = true;
     if (toastTimer.current) clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(null), action ? 6000 : 2800);
-  }, []);
+  };
+
+  const resumeToastDismiss = () => {
+    if (!toastPausedRef.current) return;
+    toastPausedRef.current = false;
+    if (toast) scheduleToastDismiss(toast.action ? 6000 : 2800);
+  };
 
   const pushUndo = useCallback(() => {
     undoStack.current.push(dbRef.current);
     if (undoStack.current.length > 12) undoStack.current.shift();
+    setUndoDepth(undoStack.current.length);
   }, []);
 
   const undo = useCallback(() => {
     const prev = undoStack.current.pop();
     if (!prev) return;
+    setUndoDepth(undoStack.current.length);
     setDb(prev);
     showToast('Change undone');
   }, [showToast]);
@@ -189,14 +210,16 @@ export default function App() {
   /* ---------------- mutation helpers (all immutable + timestamped) ---------------- */
   const mut = (fn) => (...args) => setDb((d) => fn(d, ...args));
   const onAddItems = mut(S.addItems);
-  const onMoveItem = mut(S.moveItem);
+  const onMoveItem = (itemId, containerId) =>
+    commitUndoable((d) => S.moveItem(d, itemId, containerId), 'Item moved');
   const onCycleState = mut(S.cycleItemState);
   const onUpdateItem = (id, patch) =>
     commitUndoable((d) => S.updateItem(d, id, patch), 'Item updated');
   const onToggleMode = mut(S.toggleEntityMode);
   const onAddContainer = mut(S.addContainer);
   const onUpdateContainer = mut(S.updateContainer);
-  const onMoveContainer = mut(S.moveContainer);
+  const onMoveContainer = (containerId, parentId) =>
+    commitUndoable((d) => S.moveContainer(d, containerId, parentId), 'Container moved');
   const onSelectMode = mut(S.setActiveMode);
   const onUpdateMode = mut(S.updateMode);
 
@@ -263,6 +286,7 @@ export default function App() {
     setExpandedContainerIds(new Set());
     knownContainerIds.current = new Set();
     undoStack.current = [];
+    setUndoDepth(0);
   };
 
   const onSwitchTrip = (tripId) => {
@@ -345,6 +369,8 @@ export default function App() {
 
   const onJump = (itemId) => {
     setQuery('');
+    const item = S.getItem(dbRef.current, itemId);
+    if (item?.containerId) selectContainer(item.containerId);
     setTimeout(() => {
       let el = document.getElementById(`item-${itemId}`);
       if (!el && roomCheck) {
@@ -352,11 +378,25 @@ export default function App() {
         setTimeout(() => {
           const retry = document.getElementById(`item-${itemId}`);
           if (retry) flashIntoView(retry);
-        }, 80);
+        }, 120);
         return;
       }
       if (el) flashIntoView(el);
-    }, 60);
+    }, 120);
+  };
+
+  const scrollToUnassigned = () => {
+    const pile = document.getElementById('unassigned-pile');
+    if (pile) {
+      pile.scrollIntoView({ behavior: 'smooth' });
+      return;
+    }
+    if (roomCheck) {
+      setRoomCheck(false);
+      setTimeout(() => {
+        document.getElementById('unassigned-pile')?.scrollIntoView({ behavior: 'smooth' });
+      }, 120);
+    }
   };
 
   /* ---------------- derived views ---------------- */
@@ -421,6 +461,8 @@ export default function App() {
         sync={sync}
         onSyncClick={onSyncClick}
         onOpenSettings={() => setSettingsOpen(true)}
+        canUndo={undoDepth > 0}
+        onUndo={undo}
       />
 
       <main className="mx-auto max-w-5xl space-y-4 px-3 py-4 sm:px-4">
@@ -437,7 +479,14 @@ export default function App() {
         />
 
         {/* trip readiness */}
-        <StatsStrip db={db} stats={stats} activeModeId={activeModeId} isAll={isAll} roomCheck={roomCheck} />
+        <StatsStrip
+          db={db}
+          stats={stats}
+          activeModeId={activeModeId}
+          isAll={isAll}
+          roomCheck={roomCheck}
+          onJumpToUnassigned={scrollToUnassigned}
+        />
 
         {/* transition checklist */}
         {!isAll && (
@@ -634,8 +683,12 @@ export default function App() {
       {/* toast */}
       {toast && (
         <div
-          className="fixed bottom-5 left-1/2 z-[70] flex -translate-x-1/2 items-center gap-2 rounded-full bg-ink-900 py-2.5 pl-4 pr-2 text-[13px] font-medium text-white shadow-2xl"
+          className="fixed bottom-[calc(env(safe-area-inset-bottom)+1.25rem)] left-1/2 z-[70] flex -translate-x-1/2 items-center gap-2 rounded-full bg-ink-900 py-2.5 pl-4 pr-2 text-[13px] font-medium text-white shadow-2xl"
           role="status"
+          onPointerDown={pauseToastDismiss}
+          onPointerUp={resumeToastDismiss}
+          onPointerCancel={resumeToastDismiss}
+          onPointerLeave={resumeToastDismiss}
         >
           {toast.message}
           {toast.action && (
@@ -693,7 +746,7 @@ export default function App() {
 }
 
 /** Trip-readiness strip: packing progress + the counts that matter. */
-function StatsStrip({ db, stats, activeModeId, isAll, roomCheck }) {
+function StatsStrip({ db, stats, activeModeId, isAll, roomCheck, onJumpToUnassigned, sidebar = false }) {
   const modeItems = isAll
     ? stats.total
     : db.items.filter((i) => (i.packouts || []).includes(activeModeId)).length;
@@ -740,13 +793,36 @@ function StatsStrip({ db, stats, activeModeId, isAll, roomCheck }) {
             {chip.label}
           </span>
         ))}
-        {chips.map((chip) => (
-          <span
-            key={chip.label}
-            className={cx('hidden rounded-full px-2.5 py-1 text-[11px] font-semibold sm:inline-flex', chip.cls)}
+        {stats.unassigned > 0 && (
+          <button
+            type="button"
+            onClick={onJumpToUnassigned}
+            className={cx(
+              'rounded-full px-2.5 py-1 text-[11px] font-semibold sm:hidden',
+              chips[2].cls,
+            )}
           >
-            {chip.label}
-          </span>
+            {chips[2].label}
+          </button>
+        )}
+        {chips.map((chip) => (
+          chip === chips[2] && !sidebar ? (
+            <button
+              key={chip.label}
+              type="button"
+              onClick={onJumpToUnassigned}
+              className={cx('hidden rounded-full px-2.5 py-1 text-[11px] font-semibold sm:inline-flex', chip.cls)}
+            >
+              {chip.label}
+            </button>
+          ) : (
+            <span
+              key={chip.label}
+              className={cx('hidden rounded-full px-2.5 py-1 text-[11px] font-semibold sm:inline-flex', chip.cls)}
+            >
+              {chip.label}
+            </span>
+          )
         ))}
       </div>
     </section>

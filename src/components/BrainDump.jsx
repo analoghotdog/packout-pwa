@@ -89,6 +89,7 @@ export function UnassignedPile({
 
   return (
     <section
+      id="unassigned-pile"
       onDragOver={(e) => {
         e.preventDefault();
         e.stopPropagation();

@@ -94,7 +94,8 @@ export default function ContainerCard({
     for (const c of childContainers(db, cid)) collect(c.id);
   };
   collect(container.id);
-  const subtreeItems = db.items.filter((i) => subtreeIds.includes(i.id));
+  const subtreeIdSet = new Set(subtreeIds);
+  const subtreeItems = db.items.filter((i) => subtreeIdSet.has(i.id));
   const sub = packedStats({ ...db, items: subtreeItems });
   const toPackCount = subtreeItems.filter((i) => i.state === 'unpacked').length;
   const outCount = subtreeItems.filter((i) => i.state === 'out').length;
