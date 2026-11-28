@@ -2,7 +2,8 @@ import { Download } from 'lucide-react';
 import Modal from './Modal.jsx';
 
 function summarize(db) {
-  return `${db.items.length} items · ${db.containers.length} containers`;
+  const packed = db.items.filter((item) => item.state === 'packed').length;
+  return `${packed} packed · ${db.items.length} items · ${db.containers.length} containers`;
 }
 
 /**
