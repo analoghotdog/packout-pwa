@@ -24,7 +24,7 @@ export function ItemMoveSelect({ db, item, onMoveItem }) {
     <select
       value={item.containerId || ''}
       onChange={(e) => onMoveItem(item.id, e.target.value || null)}
-      className="max-w-[9.5rem] truncate rounded-lg border border-ink-200 bg-white px-2 py-1 text-[11px] text-ink-600 focus:border-sky-400 focus:outline-none"
+      className="min-w-[12rem] flex-1 rounded-lg border border-ink-200 bg-white px-2 py-1 text-[11px] text-ink-600 focus:border-sky-400 focus:outline-none sm:max-w-[16rem]"
       title="Move this item to a container"
     >
       <option value="">Unassigned</option>
@@ -44,7 +44,7 @@ export function ContainerMoveSelect({ db, container, onMoveContainer }) {
     <select
       value={container.parentId || ''}
       onChange={(e) => onMoveContainer(container.id, e.target.value || null)}
-      className="max-w-[9.5rem] truncate rounded-lg border border-ink-200 bg-white px-2 py-1 text-[11px] text-ink-600 focus:border-sky-400 focus:outline-none"
+      className="min-w-[12rem] max-w-full rounded-lg border border-ink-200 bg-white px-2 py-1 text-[11px] text-ink-600 focus:border-sky-400 focus:outline-none"
       title="Move this container (nesting updates every item inside)"
     >
       <option value="">Top level</option>

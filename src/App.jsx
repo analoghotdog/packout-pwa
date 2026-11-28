@@ -425,6 +425,11 @@ export default function App() {
                     key={container.id}
                     db={db}
                     container={container}
+                    className={
+                      container.name.length > 28 || S.childContainers(db, container.id).length > 0
+                        ? 'sm:col-span-2'
+                        : undefined
+                    }
                     expanded={expandedContainerIds.has(container.id)}
                     expandedContainerIds={expandedContainerIds}
                     onToggleExpanded={toggleContainerExpanded}

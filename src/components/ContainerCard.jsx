@@ -44,6 +44,7 @@ export function hasVisibleContent(db, containerId, roomCheck) {
 export default function ContainerCard({
   db,
   container,
+  className,
   roomCheck,
   activeModeId,
   onAddContainer,
@@ -121,6 +122,7 @@ export default function ContainerCard({
       onDrop={handleDrop}
       className={cx(
         'min-w-0 rounded-2xl border bg-white shadow-card transition',
+        className,
         dragOver ? 'border-sky-400 ring-2 ring-sky-200' : 'border-ink-200',
         dimmed && 'opacity-45',
         depth === 1 ? 'p-2 sm:p-4' : 'border-dashed bg-ink-50/60 p-1.5 sm:p-3',
@@ -188,13 +190,13 @@ export default function ContainerCard({
               </form>
             ) : (
               <h3
-                className="min-w-0 truncate text-[15px] font-semibold text-ink-900"
+                className="min-w-0 text-[15px] font-semibold leading-snug text-ink-900"
                 title={containerBreadcrumb(db, container)}
               >
                 <button
                   type="button"
                   onClick={() => onSelectContainer?.(container.id)}
-                  className="min-w-0 truncate text-left"
+                  className="line-clamp-2 min-w-0 text-left"
                   title={`View ${container.name} breadcrumb`}
                 >
                   {container.name}

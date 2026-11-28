@@ -110,12 +110,12 @@ export default function ItemRow({
             </div>
           </form>
         ) : (
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
               <span className="cursor-grab text-ink-300 opacity-0 transition group-hover:opacity-100" title="Drag to move">
                 ⠿
               </span>
-              <p className="truncate text-[15px] font-medium leading-tight text-ink-900">{item.name}</p>
+              <p className="line-clamp-2 text-[15px] font-medium leading-snug text-ink-900">{item.name}</p>
             </div>
             {item.note ? (
               <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-ink-400">
