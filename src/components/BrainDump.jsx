@@ -60,6 +60,7 @@ export function UnassignedPile({
   activeModeId,
   onMoveItem,
   onCycleState,
+  onUpdateItem,
   onDeleteItem,
   onToggleMode,
   onClearPile,
@@ -132,6 +133,7 @@ export function UnassignedPile({
               }
               onCycleState={onCycleState}
               onMoveItem={onMoveItem}
+              onUpdateItem={onUpdateItem}
               onDeleteItem={onDeleteItem}
               onToggleMode={onToggleMode}
             />

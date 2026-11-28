@@ -120,6 +120,8 @@ export default function App() {
   const onAddItems = mut(S.addItems);
   const onMoveItem = mut(S.moveItem);
   const onCycleState = mut(S.cycleItemState);
+  const onUpdateItem = (id, patch) =>
+    commitUndoable((d) => S.updateItem(d, id, patch), 'Item updated');
   const onToggleMode = mut(S.toggleEntityMode);
   const onAddContainer = mut(S.addContainer);
   const onUpdateContainer = mut(S.updateContainer);
@@ -347,6 +349,7 @@ export default function App() {
                     onDeleteContainer={onDeleteContainer}
                     onMoveItem={onMoveItem}
                     onCycleState={onCycleState}
+                    onUpdateItem={onUpdateItem}
                     onDeleteItem={onDeleteItem}
                     onToggleMode={onToggleMode}
                     onPackSubtree={onPackSubtree}
@@ -368,6 +371,7 @@ export default function App() {
                 activeModeId={activeModeId}
                 onMoveItem={onMoveItem}
                 onCycleState={onCycleState}
+                onUpdateItem={onUpdateItem}
                 onDeleteItem={onDeleteItem}
                 onToggleMode={onToggleMode}
                 onClearPile={onClearPile}

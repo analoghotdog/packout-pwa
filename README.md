@@ -13,6 +13,8 @@ flat checklist.
   *"Move Passport & Power Bank from Carry-On Backpack → Small Satchel for
   Walking Around"*.
 - **Brain dump capture** — paste `passport, headphones, meds…` and hit Enter.
+- **Editable items** — rename list items and add or change notes after creation;
+  edits can be undone.
 - **3 item states** — `Unpacked` → `Packed` → `In Use / Out` (tap the badge to
   cycle), plus a **Re-pack / Room Check** filter that shows only what's still
   out before you leave a hotel or board a flight.

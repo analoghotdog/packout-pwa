@@ -188,6 +188,7 @@ export function addItems(db, rawText) {
 export function updateItem(db, itemId, patch) {
   return touch({
     ...db,
+    sample: false,
     items: db.items.map((i) => (i.id === itemId ? { ...i, ...patch } : i)),
   });
 }

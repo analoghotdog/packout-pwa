@@ -16,6 +16,7 @@ import {
   containerDepth,
   itemBreadcrumb,
   importDb,
+  updateItem,
   cycleItemState,
   getItem,
   toggleEntityMode,
@@ -141,6 +142,16 @@ check('item state cycles unpacked → packed → out → unpacked', () => {
   assert.equal(getItem(db, 'i-adapter').state, 'out');
   db = cycleItemState(db, 'i-adapter');
   assert.equal(getItem(db, 'i-adapter').state, 'unpacked');
+});
+
+check('editing an item updates its name and note without changing its other data', () => {
+  const db = sampleDb();
+  const updated = updateItem(db, 'i-passport', { name: 'Passport card', note: 'Keep in wallet' });
+  const item = getItem(updated, 'i-passport');
+  assert.equal(item.name, 'Passport card');
+  assert.equal(item.note, 'Keep in wallet');
+  assert.equal(item.state, getItem(db, 'i-passport').state);
+  assert.equal(updated.sample, false);
 });
 
 check('packout toggles affect membership; deleting a mode cleans up', () => {

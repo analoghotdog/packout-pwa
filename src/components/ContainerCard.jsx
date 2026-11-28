@@ -49,6 +49,7 @@ export default function ContainerCard({
   onDeleteContainer,
   onMoveItem,
   onCycleState,
+  onUpdateItem,
   onDeleteItem,
   onToggleMode,
   onPackSubtree,
@@ -302,6 +303,7 @@ export default function ContainerCard({
               onDeleteContainer={onDeleteContainer}
               onMoveItem={onMoveItem}
               onCycleState={onCycleState}
+              onUpdateItem={onUpdateItem}
               onDeleteItem={onDeleteItem}
               onToggleMode={onToggleMode}
               onPackSubtree={onPackSubtree}
@@ -321,6 +323,7 @@ export default function ContainerCard({
               activeInMode={itemInMode(db, item, activeModeId)}
               onCycleState={onCycleState}
               onMoveItem={onMoveItem}
+              onUpdateItem={onUpdateItem}
               onDeleteItem={onDeleteItem}
               onToggleMode={onToggleMode}
             />
