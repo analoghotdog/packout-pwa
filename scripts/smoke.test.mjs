@@ -178,6 +178,16 @@ check('JSON export → import round-trip preserves state', () => {
   assert.equal(restored.lastUpdated, db.lastUpdated);
 });
 
+check('container identity and JSON round-trip preserve icon and colour', () => {
+  const db = sampleDb();
+  const tech = db.containers.find((container) => container.id === 'c-tech');
+  assert.equal(tech.icon, '🔌');
+  assert.equal(tech.color, '#10b981');
+  const restored = importDb(JSON.stringify(db));
+  assert.equal(restored.containers.find((container) => container.id === 'c-tech').icon, '🔌');
+  assert.equal(restored.containers.find((container) => container.id === 'c-tech').color, '#10b981');
+});
+
 check('fuzzy search tolerates typos ("travle adapter")', () => {
   const db = sampleDb();
   const results = searchItems(db, 'travle adapter');

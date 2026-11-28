@@ -138,6 +138,8 @@ export function normalizeDb(db) {
       name: c.name || 'Container',
       parentId: c.parentId || null,
       packouts: Array.isArray(c.packouts) ? c.packouts : [],
+      icon: c.icon || '',
+      color: c.color || '',
     })),
     items: (db.items || []).map((i) => ({
       id: i.id,
@@ -251,7 +253,7 @@ export function setItemModeTarget(db, itemId, modeId, containerId) {
 
 /* ------------------------------ containers ------------------------------ */
 
-export function addContainer(db, name, parentId = null) {
+export function addContainer(db, name, parentId = null, identity = {}) {
   const trimmed = String(name || '').trim();
   if (!trimmed) return db;
   if (parentId) {
@@ -259,7 +261,14 @@ export function addContainer(db, name, parentId = null) {
     if (!parent) return db;
     if (containerDepth(db, parentId) >= MAX_CONTAINER_DEPTH) return db;
   }
-  const container = { id: uid('c'), name: trimmed, parentId: parentId || null, packouts: [] };
+  const container = {
+    id: uid('c'),
+    name: trimmed,
+    parentId: parentId || null,
+    packouts: [],
+    icon: identity.icon || '',
+    color: identity.color || '',
+  };
   return touch({ ...db, sample: false, containers: [...db.containers, container] });
 }
 

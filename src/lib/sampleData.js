@@ -13,12 +13,12 @@ export function sampleDb() {
   ];
 
   const containers = [
-    { id: 'c-suitcase', name: 'Checked Suitcase', parentId: null, packouts: ['mode-flight', 'mode-hotel'] },
-    { id: 'c-carryon', name: 'Carry-On Backpack', parentId: null, packouts: ['mode-flight'] },
-    { id: 'c-satchel', name: 'Small Satchel', parentId: 'c-carryon', packouts: ['mode-flight', 'mode-walk'] },
-    { id: 'c-tech', name: 'Tech Pouch', parentId: 'c-carryon', packouts: ['mode-flight', 'mode-walk'] },
-    { id: 'c-cube', name: 'Packing Cube — Clothes', parentId: 'c-suitcase', packouts: ['mode-flight', 'mode-hotel'] },
-    { id: 'c-toiletry', name: 'Toiletry Bag', parentId: 'c-suitcase', packouts: ['mode-flight', 'mode-hotel'] },
+    { id: 'c-suitcase', name: 'Checked Suitcase', parentId: null, packouts: ['mode-flight', 'mode-hotel'], icon: '🧳', color: '#f59e0b' },
+    { id: 'c-carryon', name: 'Carry-On Backpack', parentId: null, packouts: ['mode-flight'], icon: '🎒', color: '#0ea5e9' },
+    { id: 'c-satchel', name: 'Small Satchel', parentId: 'c-carryon', packouts: ['mode-flight', 'mode-walk'], icon: '👝', color: '#8b5cf6' },
+    { id: 'c-tech', name: 'Tech Pouch', parentId: 'c-carryon', packouts: ['mode-flight', 'mode-walk'], icon: '🔌', color: '#10b981' },
+    { id: 'c-cube', name: 'Packing Cube — Clothes', parentId: 'c-suitcase', packouts: ['mode-flight', 'mode-hotel'], icon: '👕', color: '#ec4899' },
+    { id: 'c-toiletry', name: 'Toiletry Bag', parentId: 'c-suitcase', packouts: ['mode-flight', 'mode-hotel'], icon: '🧴', color: '#f97316' },
   ];
 
   const items = [

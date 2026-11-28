@@ -28,6 +28,15 @@ import ItemRow from './ItemRow.jsx';
 import ModeChips from './ModeChips.jsx';
 import { ContainerMoveSelect } from './ContainerSelect.jsx';
 
+const CONTAINER_COLORS = [
+  '#0ea5e9',
+  '#10b981',
+  '#f59e0b',
+  '#f97316',
+  '#8b5cf6',
+  '#ec4899',
+];
+
 export function hasVisibleContent(db, containerId, roomCheck) {
   const visible = roomCheck
     ? itemsIn(db, containerId).filter((i) => i.state !== 'packed')
@@ -64,6 +73,8 @@ export default function ContainerCard({
 }) {
   const [editing, setEditing] = useState(false);
   const [draftName, setDraftName] = useState(container.name);
+  const [draftIcon, setDraftIcon] = useState(container.icon || '');
+  const [draftColor, setDraftColor] = useState(container.color || '');
   const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState('');
   const [mobileOptionsOpen, setMobileOptionsOpen] = useState(false);
@@ -127,6 +138,7 @@ export default function ContainerCard({
         dimmed && 'opacity-45',
         depth === 1 ? 'p-2 sm:p-4' : 'border-dashed bg-ink-50/60 p-1.5 sm:p-3',
       )}
+      style={container.color ? { borderLeftWidth: '4px', borderLeftColor: container.color } : undefined}
     >
       {/* header */}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
@@ -161,19 +173,57 @@ export default function ContainerCard({
             {depth > 1 ? <Boxes size={14} className="shrink-0 text-ink-400" /> : null}
             {editing ? (
               <form
-                className="flex items-center gap-1"
+                className="flex min-w-0 flex-wrap items-center gap-1"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  if (draftName.trim()) onUpdateContainer(container.id, { name: draftName.trim() });
+                  if (draftName.trim()) {
+                    onUpdateContainer(container.id, {
+                      name: draftName.trim(),
+                      icon: draftIcon.trim(),
+                      color: draftColor,
+                    });
+                  }
                   setEditing(false);
                 }}
               >
                 <input
+                  aria-label="Container icon"
+                  value={draftIcon}
+                  onChange={(e) => setDraftIcon(e.target.value.slice(0, 2))}
+                  placeholder="Icon"
+                  className="w-12 rounded-lg border border-ink-200 px-2 py-1 text-center text-sm focus:border-sky-300 focus:outline-none"
+                  title="Container icon or emoji"
+                />
+                <input
                   autoFocus
                   value={draftName}
                   onChange={(e) => setDraftName(e.target.value)}
-                  className="w-40 rounded-lg border border-sky-300 px-2 py-1 text-sm focus:outline-none"
+                  className="min-w-32 flex-1 rounded-lg border border-sky-300 px-2 py-1 text-sm focus:outline-none"
                 />
+                <div className="flex items-center gap-1" aria-label="Container colour">
+                  {CONTAINER_COLORS.map((color) => (
+                    <button
+                      key={color}
+                      type="button"
+                      onClick={() => setDraftColor(color)}
+                      className={cx(
+                        'h-5 w-5 rounded-full border-2',
+                        draftColor === color ? 'border-ink-900' : 'border-white ring-1 ring-ink-200',
+                      )}
+                      style={{ backgroundColor: color }}
+                      aria-label={`Use colour ${color}`}
+                      aria-pressed={draftColor === color}
+                    />
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setDraftColor('')}
+                    className="h-5 w-5 rounded-full border border-ink-300 bg-white"
+                    aria-label="Remove container colour"
+                    aria-pressed={!draftColor}
+                    title="No colour"
+                  />
+                </div>
                 <button type="submit" className="rounded-lg bg-emerald-100 p-1 text-emerald-700">
                   <Check size={14} />
                 </button>
@@ -181,6 +231,8 @@ export default function ContainerCard({
                   type="button"
                   onClick={() => {
                     setDraftName(container.name);
+                    setDraftIcon(container.icon || '');
+                    setDraftColor(container.color || '');
                     setEditing(false);
                   }}
                   className="rounded-lg bg-ink-100 p-1 text-ink-500"
@@ -193,6 +245,11 @@ export default function ContainerCard({
                 className="min-w-0 text-[15px] font-semibold leading-snug text-ink-900"
                 title={containerBreadcrumb(db, container)}
               >
+                {container.icon ? (
+                  <span className="mr-1.5 inline-block align-middle" aria-hidden="true">
+                    {container.icon}
+                  </span>
+                ) : null}
                 <button
                   type="button"
                   onClick={() => onSelectContainer?.(container.id)}
@@ -226,6 +283,8 @@ export default function ContainerCard({
               type="button"
               onClick={() => {
                 setDraftName(container.name);
+                setDraftIcon(container.icon || '');
+                setDraftColor(container.color || '');
                 setEditing(true);
               }}
               className={cx(
@@ -302,6 +361,15 @@ export default function ContainerCard({
           </button>
         </div>
       </div>
+
+      {!expanded && (
+        <p className="ml-5 mt-1 text-[11px] text-ink-500">
+          {subtreeItems.length} items · {sub.packed} packed
+          {subtreeItems.length - sub.packed > 0
+            ? ` · ${subtreeItems.length - sub.packed} remaining`
+            : ' · complete'}
+        </p>
+      )}
 
       {/* add sub-container form */}
       {adding && (
