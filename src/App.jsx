@@ -1,8 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as S from './lib/store.js';
+import { listTripFiles } from './lib/driveSync.js';
 import { downloadJson, cx, packedStats } from './lib/ui.js';
 import { pushSnapshot, restorePointDb } from './lib/history.js';
 import { useDriveSync } from './lib/useDriveSync.js';
+import {
+  cloneTemplateRecord,
+  cloneTripRecord,
+  createEmptyTripRecord,
+  loadTripDb,
+  loadTripWorkspace,
+  saveTripCatalog,
+  tripRecordFromDriveFile,
+} from './lib/tripStore.js';
 
 import TopBar from './components/TopBar.jsx';
 import ModeSwitcher from './components/ModeSwitcher.jsx';
@@ -15,7 +25,9 @@ import ConflictModal from './components/ConflictModal.jsx';
 import { ClipboardCheck, Sparkles, PackageOpen, Check, Download, Undo2, ChevronsUp, ChevronsDown } from 'lucide-react';
 
 export default function App() {
-  const [db, setDb] = useState(() => S.loadDb());
+  const [workspace] = useState(() => loadTripWorkspace());
+  const [db, setDb] = useState(workspace.db);
+  const [tripCatalog, setTripCatalog] = useState(workspace.catalog);
   const [query, setQuery] = useState('');
   const [roomCheck, setRoomCheck] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -29,7 +41,9 @@ export default function App() {
   const undoStack = useRef([]);
   const knownContainerIds = useRef(new Set());
   const dbRef = useRef(db);
+  const tripCatalogRef = useRef(tripCatalog);
   dbRef.current = db;
+  tripCatalogRef.current = tripCatalog;
 
   /* ---------------- toasts + undo ---------------- */
   const showToast = useCallback((message, action = null) => {
@@ -61,13 +75,54 @@ export default function App() {
     [pushUndo, undo, showToast],
   );
 
-  const sync = useDriveSync({ db, setDb, onNotice: showToast });
+  const activeTrip = tripCatalog.trips.find(
+    (trip) => trip.id === tripCatalog.activeTripId && trip.type === 'trip',
+  );
+  const sync = useDriveSync({
+    db,
+    setDb,
+    onNotice: showToast,
+    tripId: activeTrip.id,
+    tripName: activeTrip.name,
+    syncFileName: activeTrip.fileName,
+  });
 
   // Local-first: persist every change immediately; keep throttled restore points.
   useEffect(() => {
-    S.saveDb(db);
-    pushSnapshot(db);
-  }, [db, pushSnapshot]);
+    S.saveDbForTrip(db, activeTrip.id);
+    pushSnapshot(db, { tripId: activeTrip.id });
+  }, [db, activeTrip.id]);
+
+  useEffect(() => {
+    saveTripCatalog(tripCatalog);
+  }, [tripCatalog]);
+
+  useEffect(() => {
+    if (!sync.connected) return undefined;
+    let cancelled = false;
+    (async () => {
+      try {
+        const files = await listTripFiles();
+        if (cancelled) return;
+        const discovered = files.map(tripRecordFromDriveFile).filter(Boolean);
+        setTripCatalog((current) => {
+          const knownIds = new Set(current.trips.map((trip) => trip.id));
+          const additions = discovered.filter((trip) => !knownIds.has(trip.id));
+          return additions.length
+            ? { ...current, trips: [...current.trips, ...additions] }
+            : current;
+        });
+      } catch (err) {
+        if (!cancelled) {
+          console.warn('Packout: could not discover trips in Google Drive', err);
+          showToast('Could not load trips from Google Drive');
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [sync.connected, showToast]);
 
   useEffect(() => {
     setExpandedContainerIds((current) => {
@@ -198,11 +253,61 @@ export default function App() {
     showToast('Backup downloaded');
   };
 
+  const activateTrip = (trip, nextCatalog) => {
+    S.saveDbForTrip(dbRef.current, tripCatalogRef.current.activeTripId);
+    setTripCatalog(nextCatalog);
+    setDb(loadTripDb(trip.id));
+    setQuery('');
+    setRoomCheck(false);
+    setFocusedContainerId(null);
+    setExpandedContainerIds(new Set());
+    knownContainerIds.current = new Set();
+    undoStack.current = [];
+  };
+
+  const onSwitchTrip = (tripId) => {
+    const catalog = tripCatalogRef.current;
+    const trip = catalog.trips.find((entry) => entry.id === tripId && entry.type === 'trip');
+    if (!trip || trip.id === catalog.activeTripId) return;
+    activateTrip(trip, { ...catalog, activeTripId: trip.id });
+  };
+
+  const onCreateTrip = (name = 'New trip') => {
+    const trip = createEmptyTripRecord(name);
+    const catalog = tripCatalogRef.current;
+    activateTrip(trip, { ...catalog, activeTripId: trip.id, trips: [...catalog.trips, trip] });
+    showToast(`Created ${trip.name}`);
+  };
+
+  const onDuplicateTrip = () => {
+    const catalog = tripCatalogRef.current;
+    const source = catalog.trips.find((trip) => trip.id === catalog.activeTripId);
+    if (!source) return;
+    const trip = cloneTripRecord(`${source.name} copy`, dbRef.current);
+    activateTrip(trip, { ...catalog, activeTripId: trip.id, trips: [...catalog.trips, trip] });
+    showToast(`Duplicated as ${trip.name}`);
+  };
+
+  const onSaveAsTemplate = (name) => {
+    const template = cloneTemplateRecord(name, dbRef.current);
+    setTripCatalog((current) => ({ ...current, trips: [...current.trips, template] }));
+    showToast(`Saved ${template.name} as a template`);
+  };
+
+  const onStartFromTemplate = (templateId) => {
+    const catalog = tripCatalogRef.current;
+    const template = catalog.trips.find((trip) => trip.id === templateId && trip.type === 'template');
+    if (!template) return;
+    const trip = cloneTripRecord(template.name, loadTripDb(template.id));
+    activateTrip(trip, { ...catalog, activeTripId: trip.id, trips: [...catalog.trips, trip] });
+    showToast(`Started ${trip.name}`);
+  };
+
   const onImportFile = async (file) => {
     try {
       const text = await file.text();
       const next = S.importDb(text);
-      pushSnapshot(dbRef.current, { force: true });
+      pushSnapshot(dbRef.current, { force: true, tripId: tripCatalogRef.current.activeTripId });
       pushUndo();
       setDb(next);
       showToast('Backup imported', { label: 'Undo', onAction: undo });
@@ -212,19 +317,19 @@ export default function App() {
   };
 
   const onClearSample = () => {
-    pushSnapshot(dbRef.current, { force: true });
+    pushSnapshot(dbRef.current, { force: true, tripId: tripCatalogRef.current.activeTripId });
     commitUndoable((d) => S.clearSample(d), 'Cleared — fresh start with your packout modes');
     setSettingsOpen(false);
   };
 
   const onLoadSample = () => {
-    pushSnapshot(dbRef.current, { force: true });
+    pushSnapshot(dbRef.current, { force: true, tripId: tripCatalogRef.current.activeTripId });
     commitUndoable((d) => S.reloadSample(d), 'Sample trip loaded');
     setSettingsOpen(false);
   };
 
   const onRestorePoint = (entry) => {
-    pushSnapshot(dbRef.current, { force: true });
+    pushSnapshot(dbRef.current, { force: true, tripId: tripCatalogRef.current.activeTripId });
     pushUndo();
     setDb(restorePointDb(entry));
     showToast('Restore point applied', { label: 'Undo', onAction: undo });
@@ -554,6 +659,13 @@ export default function App() {
         onClose={() => setSettingsOpen(false)}
         sync={sync}
         db={db}
+        tripCatalog={tripCatalog}
+        activeTripId={activeTrip.id}
+        onSwitchTrip={onSwitchTrip}
+        onCreateTrip={onCreateTrip}
+        onDuplicateTrip={onDuplicateTrip}
+        onSaveAsTemplate={onSaveAsTemplate}
+        onStartFromTemplate={onStartFromTemplate}
         onExport={onExport}
         onImportFile={onImportFile}
         onClearSample={onClearSample}

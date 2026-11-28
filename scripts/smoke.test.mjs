@@ -25,6 +25,14 @@ import {
 import { sampleDb } from '../src/lib/sampleData.js';
 import { packItems, packSubtree } from '../src/lib/store.js';
 import { compareItemCopies, countItemStates, getSyncAction } from '../src/lib/syncPolicy.js';
+import {
+  cloneTemplateRecord,
+  cloneTripRecord,
+  createEmptyTripRecord,
+  loadTripDb,
+  loadTripWorkspace,
+  tripRecordFromDriveFile,
+} from '../src/lib/tripStore.js';
 
 let passed = 0;
 const check = (name, fn) => {
@@ -256,6 +264,35 @@ check('sync conflict comparison counts states and identifies item differences', 
   const move = diff.movedContainers.find((item) => item.id === 'i-passport');
   assert.equal(move.localContainer, 'Carry-On Backpack');
   assert.equal(move.remoteContainer, 'Small Satchel');
+});
+
+check('trip workspaces migrate existing data and isolate reusable trip copies', () => {
+  const entries = new Map();
+  globalThis.localStorage = {
+    getItem: (key) => entries.get(key) || null,
+    setItem: (key, value) => entries.set(key, String(value)),
+  };
+  const original = sampleDb();
+  localStorage.setItem('packout.db.v1', JSON.stringify(original));
+
+  const workspace = loadTripWorkspace();
+  assert.equal(workspace.catalog.activeTripId, 'trip-default');
+  assert.equal(workspace.catalog.trips[0].fileName, 'packout-sync-data.json');
+  assert.equal(loadTripDb('trip-default').items.length, original.items.length);
+
+  const template = cloneTemplateRecord('Winter city break', original);
+  const tripA = cloneTripRecord('Conference, 3 nights', loadTripDb(template.id));
+  const tripB = cloneTripRecord('Conference copy', loadTripDb(template.id));
+  assert.equal(loadTripDb(tripA.id).items.length, original.items.length);
+  assert.equal(loadTripDb(tripB.id).items.length, original.items.length);
+  assert.notEqual(tripA.fileName, tripB.fileName);
+  assert.deepEqual(tripRecordFromDriveFile({
+    name: tripA.fileName,
+    description: tripA.name,
+  }), tripA);
+
+  const blank = createEmptyTripRecord('Empty trip');
+  assert.equal(loadTripDb(blank.id).items.length, 0);
 });
 
 console.log(`\n${passed} checks passed.`);

@@ -1,8 +1,9 @@
 # Setup: Google Drive Sync
 
 Packout stores everything on your device first and always works offline. Google
-Drive sync is optional — it keeps your laptop and phone in step by storing the
-whole app state in a single file in your Drive:
+Drive sync is optional — it keeps your laptop and phone in step by storing
+each trip in its own file. Existing installs continue using their original
+file:
 
 ```
 packout-sync-data.json
@@ -96,9 +97,9 @@ The Client ID is stored in this browser's `localStorage` only.
 
 1. Click **Connect Google Drive** (top bar or Settings).
 2. Pick your Google account → **Allow**.
-3. The status pill turns into **Synced** — a `packout-sync-data.json` file is
+3. The status pill turns into **Synced** — the current trip's JSON file is
    created in your Drive (visible under *My Drive → Google Drive app data
-   folder* / app-created files).
+   folder* / app-created files). New trips get their own file.
 
 From then on:
 

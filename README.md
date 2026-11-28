@@ -22,8 +22,12 @@ flat checklist.
   `Travel Adapter → Tech Pouch → Carry-On Backpack [Unpacked]`.
 - **Local-first** — every change lands in `localStorage` immediately; the app
   is 100% functional with no network.
-- **Google Drive sync** — optional; one file (`packout-sync-data.json`) in your
-  Drive, debounced auto-sync, conflict detection. See
+- **Multiple trips & templates** — save reusable trip templates, start a new
+  trip from one, duplicate trips, and switch between trips. Each trip syncs to
+  its own Drive file, which is discovered when connecting on another device;
+  templates are stored on this device.
+- **Google Drive sync** — optional, with debounced auto-sync and conflict
+  detection per trip. See
   [SETUP_GOOGLE_DRIVE.md](./SETUP_GOOGLE_DRIVE.md).
 - **PWA** — installable to a phone home screen, service worker for airplane
   mode, JSON export/import as a manual backup.
@@ -97,12 +101,12 @@ VITE_GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com npm run build
 
 ## How sync works
 
-1. All state lives in one JSON document (items, containers, packout modes,
-   timestamps) with a `lastUpdated` field.
+1. Each trip's state lives in its own JSON document (items, containers,
+   packout modes, timestamps) with a `lastUpdated` field.
 2. Local changes save to `localStorage` instantly (offline-safe).
-3. When signed in and online, changes upload to
-   `packout-sync-data.json` in your Drive ~2.5s after you stop typing, and on
-   app start.
+3. When signed in and online, changes upload to that trip's Drive file ~2.5s
+   after you stop typing, and on app start. Existing installs keep using
+   `packout-sync-data.json` for their original trip.
 4. On a browser's first sync with an existing Drive file, the app asks which
    copy to keep instead of overwriting either one automatically. Later, if the
    Drive copy is newer **and** this device has unsynced edits, it shows the

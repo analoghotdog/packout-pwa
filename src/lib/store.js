@@ -102,8 +102,28 @@ export function rootContainer(db, containerId) {
 /* ------------------------------ persistence ------------------------------ */
 
 export function loadDb() {
+  return loadDbForKey(STORAGE_KEY);
+}
+
+export function loadDbForTrip(tripId) {
+  const key = `${STORAGE_KEY}.${tripId}`;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && Array.isArray(parsed.items) && Array.isArray(parsed.containers)) {
+      return normalizeDb(parsed);
+    }
+    console.warn(`Packout: invalid saved trip data for ${tripId}`);
+  } catch (err) {
+    console.warn(`Packout: could not read saved trip ${tripId}`, err);
+  }
+  return null;
+}
+
+function loadDbForKey(key) {
+  try {
+    const raw = localStorage.getItem(key);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && Array.isArray(parsed.items) && Array.isArray(parsed.containers)) {
@@ -119,8 +139,16 @@ export function loadDb() {
 }
 
 export function saveDb(db) {
+  saveDbForKey(db, STORAGE_KEY);
+}
+
+export function saveDbForTrip(db, tripId) {
+  saveDbForKey(db, `${STORAGE_KEY}.${tripId}`);
+}
+
+function saveDbForKey(db, key) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+    localStorage.setItem(key, JSON.stringify(db));
   } catch (err) {
     console.warn('Packout: could not persist state', err);
   }

@@ -11,9 +11,11 @@ const HISTORY_KEY = 'packout.history.v1';
 export const MAX_SNAPSHOTS = 15;
 const MIN_INTERVAL_MS = 2 * 60 * 1000;
 
-export function loadHistory() {
+export function loadHistory(tripId = null) {
   try {
-    const raw = localStorage.getItem(HISTORY_KEY);
+    const raw =
+      (tripId && localStorage.getItem(`${HISTORY_KEY}.${tripId}`)) ||
+      (!tripId || tripId === 'trip-default' ? localStorage.getItem(HISTORY_KEY) : null);
     const parsed = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed) ? parsed : [];
   } catch {
@@ -21,14 +23,15 @@ export function loadHistory() {
   }
 }
 
-function saveHistory(entries) {
+function saveHistory(entries, tripId = null) {
+  const key = tripId ? `${HISTORY_KEY}.${tripId}` : HISTORY_KEY;
   try {
-    localStorage.setItem(HISTORY_KEY, JSON.stringify(entries));
+    localStorage.setItem(key, JSON.stringify(entries));
   } catch {
     // Quota exceeded: drop the oldest half and retry once.
     try {
       const trimmed = entries.slice(0, Math.ceil(MAX_SNAPSHOTS / 2));
-      localStorage.setItem(HISTORY_KEY, JSON.stringify(trimmed));
+      localStorage.setItem(key, JSON.stringify(trimmed));
     } catch {
       /* give up silently — history is a safety net, not core data */
     }
@@ -39,9 +42,9 @@ function saveHistory(entries) {
  * Record a restore point for `db`.
  * `force: true` bypasses the throttle (used before destructive bulk actions).
  */
-export function pushSnapshot(db, { force = false } = {}) {
+export function pushSnapshot(db, { force = false, tripId = null } = {}) {
   if (!db || !db.lastUpdated) return;
-  const entries = loadHistory();
+  const entries = loadHistory(tripId);
   const newest = entries[0];
   if (newest && newest.db && newest.db.lastUpdated === db.lastUpdated) return;
   if (!force && newest && Date.now() - Date.parse(newest.savedAt) < MIN_INTERVAL_MS) return;
@@ -53,7 +56,7 @@ export function pushSnapshot(db, { force = false } = {}) {
     containerCount: db.containers.length,
     db,
   });
-  saveHistory(entries.slice(0, MAX_SNAPSHOTS));
+  saveHistory(entries.slice(0, MAX_SNAPSHOTS), tripId);
 }
 
 /** Full db for a restore point (normalized so older snapshots stay valid). */

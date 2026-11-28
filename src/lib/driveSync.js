@@ -199,8 +199,9 @@ async function driveFetch(url, options = {}) {
   return res;
 }
 
-export async function findSyncFile() {
-  const q = encodeURIComponent(`name='${SYNC_FILE_NAME}' and trashed=false`);
+export async function findSyncFile(fileName = SYNC_FILE_NAME) {
+  const escapedName = String(fileName).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+  const q = encodeURIComponent(`name='${escapedName}' and trashed=false`);
   const res = await driveFetch(
     `${FILES_ENDPOINT}?q=${q}&spaces=drive&fields=files(id,name,modifiedTime,version)&pageSize=1`,
   );
@@ -209,15 +210,36 @@ export async function findSyncFile() {
   return data.files && data.files.length ? data.files[0] : null;
 }
 
+export async function listTripFiles() {
+  const files = [];
+  let pageToken = null;
+  do {
+    const params = new URLSearchParams({
+      q: "name contains 'packout-trip-' and trashed=false",
+      spaces: 'drive',
+      fields: 'nextPageToken,files(id,name,description)',
+      pageSize: '1000',
+    });
+    if (pageToken) params.set('pageToken', pageToken);
+    const res = await driveFetch(`${FILES_ENDPOINT}?${params.toString()}`, { interactive: false });
+    if (!res.ok) throw new Error(`Drive trip list failed (${res.status})`);
+    const data = await res.json();
+    files.push(...(data.files || []));
+    pageToken = data.nextPageToken || null;
+  } while (pageToken);
+  return files;
+}
+
 export async function downloadState(fileId) {
   const res = await driveFetch(`${FILES_ENDPOINT}/${fileId}?alt=media`);
   if (!res.ok) throw new Error(`Drive download failed (${res.status})`);
   return res.json();
 }
 
-export async function uploadState(state, fileId = null) {
+export async function uploadState(state, fileId = null, fileName = SYNC_FILE_NAME, tripName = '') {
   const boundary = `packout-${Date.now().toString(36)}`;
-  const metadata = { name: SYNC_FILE_NAME, mimeType: 'application/json' };
+  const metadata = { name: fileName, mimeType: 'application/json' };
+  if (tripName) metadata.description = tripName;
   const body =
     `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n` +
     `${JSON.stringify(metadata)}\r\n` +
