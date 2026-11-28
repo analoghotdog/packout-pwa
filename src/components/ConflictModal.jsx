@@ -5,18 +5,19 @@ function summarize(db) {
 }
 
 /**
- * Conflict resolution: the Drive copy is newer than this device AND this device
- * has unsynced changes. The user picks which copy wins.
+ * The user explicitly chooses which copy to keep when Drive and this device
+ * have not yet been reconciled.
  */
 export default function ConflictModal({ conflict, onResolve }) {
   if (!conflict) return null;
-  const { remote, local } = conflict;
+  const { remote, local, firstSync } = conflict;
 
   return (
-    <Modal open={Boolean(conflict)} onClose={() => onResolve('local')} title="Which copy should win?">
+    <Modal open={Boolean(conflict)} onClose={() => {}} title="Which copy should win?">
       <p className="text-[13px] leading-relaxed text-ink-600">
-        The Google Drive copy is newer than the data on this device, but this device has changes that haven't been
-        uploaded yet. Pick the copy you want to keep — the other one is replaced.
+        {firstSync
+          ? 'This browser has no sync history for this Drive file. Choose which copy to keep before syncing; the other one is replaced.'
+          : 'Google Drive and this device have unsynced changes. Pick the copy you want to keep — the other one is replaced.'}
       </p>
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2">

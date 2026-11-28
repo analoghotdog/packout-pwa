@@ -17,6 +17,7 @@ import {
   ensureAccessToken,
 } from './driveSync.js';
 import { normalizeDb, saveDb } from './store.js';
+import { getSyncAction } from './syncPolicy.js';
 
 const AUTO_SYNC_DELAY_MS = 2500;
 
@@ -84,17 +85,22 @@ export function useDriveSync({ db, setDb, onNotice }) {
 
         const remoteTime = Date.parse(remoteDb.lastUpdated) || 0;
         const localTime = Date.parse(local.lastUpdated) || 0;
-        const localDirty = syncedSnapshotRef.current !== local.lastUpdated;
+        const hasBaseline = syncedSnapshotRef.current !== null;
+        const localDirty = hasBaseline && syncedSnapshotRef.current !== local.lastUpdated;
+        const action = getSyncAction({ hasBaseline, localDirty, localTime, remoteTime });
 
-        if (remoteTime > localTime && localDirty) {
-          // Conflict: remote is newer AND we have unsynced local changes.
-          setConflict({ remote: remoteDb, local });
+        if (action === 'conflict') {
+          setConflict({ remote: remoteDb, local, firstSync: !hasBaseline });
           setStatus('conflict');
-          setDetail('Remote copy is newer');
+          setDetail(
+            hasBaseline
+              ? 'Drive and this device have different unsynced copies'
+              : 'Choose which copy to use on this browser',
+          );
           return;
         }
 
-        if (remoteTime > localTime) {
+        if (action === 'download') {
           setDb(remoteDb);
           saveDb(remoteDb);
           markSynced(remoteDb);
@@ -102,7 +108,7 @@ export function useDriveSync({ db, setDb, onNotice }) {
           return;
         }
 
-        if (localTime > remoteTime || localDirty) {
+        if (action === 'upload') {
           await uploadState(local, file.id);
           markSynced(local);
           return;

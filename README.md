@@ -101,8 +101,10 @@ VITE_GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com npm run build
 3. When signed in and online, changes upload to
    `packout-sync-data.json` in your Drive ~2.5s after you stop typing, and on
    app start.
-4. If the Drive copy is newer **and** this device has unsynced edits, the app
-   shows a conflict dialog — you pick which copy wins.
+4. On a browser's first sync with an existing Drive file, the app asks which
+   copy to keep instead of overwriting either one automatically. Later, if the
+   Drive copy is newer **and** this device has unsynced edits, it shows the
+   same conflict dialog.
 
 ## Project layout
 

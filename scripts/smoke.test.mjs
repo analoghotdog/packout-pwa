@@ -23,6 +23,7 @@ import {
 } from '../src/lib/store.js';
 import { sampleDb } from '../src/lib/sampleData.js';
 import { packItems, packSubtree } from '../src/lib/store.js';
+import { getSyncAction } from '../src/lib/syncPolicy.js';
 
 let passed = 0;
 const check = (name, fn) => {
@@ -36,6 +37,26 @@ check('sample data loads with 4 modes and nested containers', () => {
   assert.equal(db.modes.length, 4);
   assert.ok(db.containers.length >= 6);
   assert.equal(containerDepth(db, 'c-satchel'), 2); // nested inside Carry-On
+});
+
+check('first sync with an existing Drive file always asks before choosing a copy', () => {
+  for (const [localTime, remoteTime] of [[20, 10], [10, 20], [10, 10]]) {
+    assert.equal(
+      getSyncAction({ hasBaseline: false, localDirty: false, localTime, remoteTime }),
+      'conflict',
+    );
+  }
+});
+
+check('established sync still downloads newer Drive data and uploads newer local data', () => {
+  assert.equal(
+    getSyncAction({ hasBaseline: true, localDirty: false, localTime: 10, remoteTime: 20 }),
+    'download',
+  );
+  assert.equal(
+    getSyncAction({ hasBaseline: true, localDirty: false, localTime: 20, remoteTime: 10 }),
+    'upload',
+  );
 });
 
 check('brain dump splits on commas and newlines', () => {
