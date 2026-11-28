@@ -1,0 +1,89 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: theme('fontFamily.sans');
+  background: theme('colors.ink.100');
+  color: theme('colors.ink.900');
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: #bae6fd;
+  color: #0c4a6e;
+}
+
+/* Slim, unobtrusive scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Comfortable tap targets on touch devices */
+button,
+select,
+input[type='file'] + * {
+  touch-action: manipulation;
+}
+
+/* Gentle entrance for freshly rendered panels */
+@keyframes packout-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+[role='status'],
+[role='dialog'] {
+  animation: packout-fade-in 160ms ease-out;
+}
+
+/* Motion-sensitive users get a calm UI */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+textarea,
+input,
+select {
+  font-family: inherit;
+}
+
+/* Drag-and-drop affordance */
+[draggable='true'] {
+  -webkit-user-drag: element;
+}
+
+/* Keep the search dropdown above content but below modals */
+.z-50 {
+  z-index: 50;
+}

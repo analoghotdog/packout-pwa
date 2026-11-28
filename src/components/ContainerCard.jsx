@@ -1,0 +1,341 @@
+import { useState } from 'react';
+import {
+  FolderPlus,
+  Pencil,
+  Check,
+  X,
+  Trash2,
+  PackageOpen,
+  PackageCheck,
+  CornerUpLeft,
+  Boxes,
+} from 'lucide-react';
+import {
+  childContainers,
+  itemsIn,
+  containerBreadcrumb,
+  containerDepth,
+  containerInMode,
+  containerMoveTargets,
+  itemInMode,
+  MAX_CONTAINER_DEPTH,
+} from '../lib/store.js';
+import { cx, packedStats } from '../lib/ui.js';
+import ItemRow from './ItemRow.jsx';
+import ModeChips from './ModeChips.jsx';
+import { ContainerMoveSelect } from './ContainerSelect.jsx';
+
+export function hasVisibleContent(db, containerId, roomCheck) {
+  const visible = roomCheck
+    ? itemsIn(db, containerId).filter((i) => i.state !== 'packed')
+    : itemsIn(db, containerId);
+  if (visible.length) return true;
+  return childContainers(db, containerId).some((c) => hasVisibleContent(db, c.id, roomCheck));
+}
+
+/**
+ * A container card. Recursive: nested containers render inside their parent
+ * (up to 3 levels). Drop target for items and containers; drag-and-drop AND
+ * quick-move menus both supported (menus work on touchscreens).
+ */
+export default function ContainerCard({
+  db,
+  container,
+  roomCheck,
+  activeModeId,
+  onAddContainer,
+  onUpdateContainer,
+  onMoveContainer,
+  onDeleteContainer,
+  onMoveItem,
+  onCycleState,
+  onDeleteItem,
+  onToggleMode,
+  onPackSubtree,
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draftName, setDraftName] = useState(container.name);
+  const [adding, setAdding] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [dragOver, setDragOver] = useState(false);
+
+  const depth = containerDepth(db, container.id);
+  const children = childContainers(db, container.id).filter((c) =>
+    roomCheck ? hasVisibleContent(db, c.id, true) : true,
+  );
+  const allItems = itemsIn(db, container.id);
+  const items = roomCheck ? allItems.filter((i) => i.state !== 'packed') : allItems;
+
+  // Whole-subtree stats (this container + everything nested inside it).
+  const subtreeIds = [];
+  const collect = (cid) => {
+    for (const i of itemsIn(db, cid)) subtreeIds.push(i.id);
+    for (const c of childContainers(db, cid)) collect(c.id);
+  };
+  collect(container.id);
+  const subtreeItems = db.items.filter((i) => subtreeIds.includes(i.id));
+  const sub = packedStats({ ...db, items: subtreeItems });
+  const toPackCount = subtreeItems.filter((i) => i.state === 'unpacked').length;
+  const outCount = subtreeItems.filter((i) => i.state === 'out').length;
+
+  const activeSelf = containerInMode(db, container, activeModeId);
+  const anyActiveItem = allItems.some((i) => itemInMode(db, i, activeModeId));
+  const dimmed = !activeSelf && !anyActiveItem;
+
+  const isAllMode = db.modes.find((m) => m.id === activeModeId)?.isAll;
+
+  const handleDrop = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragOver(false);
+    const raw = e.dataTransfer.getData('application/x-packout');
+    if (!raw) return;
+    try {
+      const payload = JSON.parse(raw);
+      if (payload.kind === 'item') onMoveItem(payload.id, container.id);
+      if (payload.kind === 'container') onMoveContainer(payload.id, container.id);
+    } catch {
+      /* ignore malformed payloads */
+    }
+  };
+
+  return (
+    <section
+      onDragOver={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setDragOver(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setDragOver(false);
+      }}
+      onDrop={handleDrop}
+      className={cx(
+        'rounded-2xl border bg-white shadow-card transition',
+        dragOver ? 'border-sky-400 ring-2 ring-sky-200' : 'border-ink-200',
+        dimmed && 'opacity-45',
+        depth === 1 ? 'p-3 sm:p-4' : 'border-dashed bg-ink-50/60 p-2.5 sm:p-3',
+      )}
+    >
+      {/* header */}
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div
+            draggable={!editing}
+            onDragStart={(e) => {
+              e.stopPropagation();
+              e.dataTransfer.setData(
+                'application/x-packout',
+                JSON.stringify({ kind: 'container', id: container.id }),
+              );
+              e.dataTransfer.effectAllowed = 'move';
+            }}
+            className="flex items-center gap-1.5"
+          >
+            <span className="cursor-grab text-ink-300" title="Drag to move this container">
+              ⠿
+            </span>
+            {depth > 1 ? <Boxes size={14} className="shrink-0 text-ink-400" /> : null}
+            {editing ? (
+              <form
+                className="flex items-center gap-1"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (draftName.trim()) onUpdateContainer(container.id, { name: draftName.trim() });
+                  setEditing(false);
+                }}
+              >
+                <input
+                  autoFocus
+                  value={draftName}
+                  onChange={(e) => setDraftName(e.target.value)}
+                  className="w-40 rounded-lg border border-sky-300 px-2 py-1 text-sm focus:outline-none"
+                />
+                <button type="submit" className="rounded-lg bg-emerald-100 p-1 text-emerald-700">
+                  <Check size={14} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraftName(container.name);
+                    setEditing(false);
+                  }}
+                  className="rounded-lg bg-ink-100 p-1 text-ink-500"
+                >
+                  <X size={14} />
+                </button>
+              </form>
+            ) : (
+              <h3
+                className="truncate text-[15px] font-semibold text-ink-900"
+                title={containerBreadcrumb(db, container)}
+              >
+                {container.name}
+              </h3>
+            )}
+          </div>
+          {depth > 1 ? (
+            <p className="ml-5 truncate text-[11px] text-ink-400">{containerBreadcrumb(db, container)}</p>
+          ) : null}
+          <div className="ml-5 mt-1 flex items-center gap-2">
+            <div className="h-1.5 w-20 overflow-hidden rounded-full bg-ink-100" title={`${sub.percent}% packed (whole subtree)`}>
+              <div
+                className={cx('h-full rounded-full transition-all', sub.percent === 100 ? 'bg-emerald-400' : 'bg-sky-400')}
+                style={{ width: `${sub.percent}%` }}
+              />
+            </div>
+            <p className="text-[11px] text-ink-400">
+              {sub.packed}/{sub.total} packed
+              {toPackCount ? <span className="text-amber-600"> · {toPackCount} to pack</span> : null}
+              {outCount ? <span className="text-violet-600"> · {outCount} out</span> : null}
+              {isAllMode ? null : activeSelf ? <span className="text-sky-600"> · in this mode</span> : null}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
+          {!editing && (
+            <button
+              type="button"
+              onClick={() => {
+                setDraftName(container.name);
+                setEditing(true);
+              }}
+              className="rounded-lg border border-ink-200 bg-white p-1.5 text-ink-400 transition hover:text-ink-700"
+              title="Rename container"
+            >
+              <Pencil size={13} />
+            </button>
+          )}
+          {toPackCount > 0 && (
+            <button
+              type="button"
+              onClick={() => onPackSubtree(container.id)}
+              className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1.5 text-[11px] font-semibold text-emerald-700 transition hover:bg-emerald-100"
+              title={`Mark all ${toPackCount} unpacked item(s) inside as packed`}
+            >
+              <PackageCheck size={13} />
+              Pack all ({toPackCount})
+            </button>
+          )}
+          {depth < MAX_CONTAINER_DEPTH && (
+            <button
+              type="button"
+              onClick={() => setAdding((v) => !v)}
+              className="rounded-lg border border-ink-200 bg-white p-1.5 text-ink-400 transition hover:text-ink-700"
+              title="Add a container inside this one"
+            >
+              <FolderPlus size={13} />
+            </button>
+          )}
+          {container.parentId && (
+            <button
+              type="button"
+              onClick={() => onMoveContainer(container.id, null)}
+              className="inline-flex items-center gap-1 rounded-lg border border-ink-200 bg-white px-2 py-1.5 text-[11px] text-ink-500 transition hover:text-ink-800"
+              title="Take out / move to top level"
+            >
+              <CornerUpLeft size={12} />
+              Take out
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              if (window.confirm(`Delete "${container.name}"? Items inside move up one level.`)) {
+                onDeleteContainer(container.id);
+              }
+            }}
+            className="rounded-lg border border-ink-200 bg-white p-1.5 text-ink-400 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+            title="Delete container"
+          >
+            <Trash2 size={13} />
+          </button>
+        </div>
+      </div>
+
+      {/* add sub-container form */}
+      {adding && (
+        <form
+          className="mt-2 flex items-center gap-1.5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (newName.trim()) onAddContainer(newName.trim(), container.id);
+            setNewName('');
+            setAdding(false);
+          }}
+        >
+          <input
+            autoFocus
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            placeholder="New container name…"
+            className="flex-1 rounded-lg border border-ink-200 px-2 py-1.5 text-sm focus:border-sky-400 focus:outline-none"
+          />
+          <button type="submit" className="rounded-lg bg-sky-600 px-3 py-1.5 text-sm font-medium text-white">
+            Add
+          </button>
+        </form>
+      )}
+
+      {/* mode assignment + quick move */}
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        <ModeChips db={db} kind="container" entity={container} onToggle={onToggleMode} />
+        {container.parentId || containerMoveTargets(db, container.id).length > 0 ? (
+          <ContainerMoveSelect db={db} container={container} onMoveContainer={onMoveContainer} />
+        ) : null}
+      </div>
+
+      {/* nested containers */}
+      {children.length > 0 && (
+        <div className={cx('mt-3 space-y-2', depth >= 1 && 'border-l-2 border-ink-100 pl-2 sm:pl-3')}>
+          {children.map((child) => (
+            <ContainerCard
+              key={child.id}
+              db={db}
+              container={child}
+              roomCheck={roomCheck}
+              activeModeId={activeModeId}
+              onAddContainer={onAddContainer}
+              onUpdateContainer={onUpdateContainer}
+              onMoveContainer={onMoveContainer}
+              onDeleteContainer={onDeleteContainer}
+              onMoveItem={onMoveItem}
+              onCycleState={onCycleState}
+              onDeleteItem={onDeleteItem}
+              onToggleMode={onToggleMode}
+              onPackSubtree={onPackSubtree}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* items */}
+      {items.length > 0 && (
+        <div className="mt-2 space-y-1.5">
+          {items.map((item) => (
+            <ItemRow
+              key={item.id}
+              db={db}
+              item={item}
+              activeInMode={itemInMode(db, item, activeModeId)}
+              onCycleState={onCycleState}
+              onMoveItem={onMoveItem}
+              onDeleteItem={onDeleteItem}
+              onToggleMode={onToggleMode}
+            />
+          ))}
+        </div>
+      )}
+
+      {items.length === 0 && children.length === 0 && (
+        <p className="mt-2 flex items-center gap-1.5 rounded-xl border border-dashed border-ink-200 px-3 py-3 text-[12px] text-ink-400">
+          <PackageOpen size={14} />
+          Empty — drag items here or use an item's “Move” menu.
+        </p>
+      )}
+    </section>
+  );
+}
+
+

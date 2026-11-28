@@ -1,0 +1,559 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import * as S from './lib/store.js';
+import { downloadJson, cx, packedStats } from './lib/ui.js';
+import { pushSnapshot, restorePointDb } from './lib/history.js';
+import { useDriveSync } from './lib/useDriveSync.js';
+
+import TopBar from './components/TopBar.jsx';
+import ModeSwitcher from './components/ModeSwitcher.jsx';
+import TransitionBanner from './components/TransitionBanner.jsx';
+import { BrainDumpInput, UnassignedPile } from './components/BrainDump.jsx';
+import ContainerCard, { hasVisibleContent } from './components/ContainerCard.jsx';
+import SettingsModal from './components/SettingsModal.jsx';
+import ModesModal from './components/ModesModal.jsx';
+import ConflictModal from './components/ConflictModal.jsx';
+import { ClipboardCheck, Sparkles, PackageOpen, Check, Download, Undo2 } from 'lucide-react';
+
+export default function App() {
+  const [db, setDb] = useState(() => S.loadDb());
+  const [query, setQuery] = useState('');
+  const [roomCheck, setRoomCheck] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [modesOpen, setModesOpen] = useState(false);
+  const [toast, setToast] = useState(null); // { message, actionLabel, onAction }
+  const [installPrompt, setInstallPrompt] = useState(null);
+  const [updateReady, setUpdateReady] = useState(false);
+  const toastTimer = useRef(null);
+  const undoStack = useRef([]);
+  const dbRef = useRef(db);
+  dbRef.current = db;
+
+  /* ---------------- toasts + undo ---------------- */
+  const showToast = useCallback((message, action = null) => {
+    setToast({ message, action });
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), action ? 6000 : 2800);
+  }, []);
+
+  const pushUndo = useCallback(() => {
+    undoStack.current.push(dbRef.current);
+    if (undoStack.current.length > 12) undoStack.current.shift();
+  }, []);
+
+  const undo = useCallback(() => {
+    const prev = undoStack.current.pop();
+    if (!prev) return;
+    setDb(prev);
+    showToast('Change undone');
+  }, [showToast]);
+
+  /** Apply a mutation and offer Undo in the toast. */
+  const commitUndoable = useCallback(
+    (fn, message) => {
+      pushUndo();
+      const next = fn(dbRef.current);
+      setDb(next);
+      showToast(message, { label: 'Undo', onAction: undo });
+    },
+    [pushUndo, undo, showToast],
+  );
+
+  const sync = useDriveSync({ db, setDb, onNotice: showToast });
+
+  // Local-first: persist every change immediately; keep throttled restore points.
+  useEffect(() => {
+    S.saveDb(db);
+    pushSnapshot(db);
+  }, [db, pushSnapshot]);
+
+  // PWA lifecycle: update available + install prompt.
+  useEffect(() => {
+    const onUpdate = () => setUpdateReady(true);
+    const onInstallPrompt = (e) => {
+      e.preventDefault();
+      setInstallPrompt(e);
+    };
+    const onInstalled = () => setInstallPrompt(null);
+    window.addEventListener('packout:update-available', onUpdate);
+    window.addEventListener('beforeinstallprompt', onInstallPrompt);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('packout:update-available', onUpdate);
+      window.removeEventListener('beforeinstallprompt', onInstallPrompt);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (updateReady) {
+      showToast('New version of Packout is ready', {
+        label: 'Reload',
+        onAction: () => window.location.reload(),
+      });
+      setUpdateReady(false);
+    }
+  }, [updateReady, showToast]);
+
+  // Keyboard shortcuts: "/" focuses search, "?" shows a hint toast.
+  useEffect(() => {
+    const onKey = (e) => {
+      const tag = (e.target && e.target.tagName) || '';
+      const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag);
+      if (e.key === '/' && !typing) {
+        e.preventDefault();
+        const el = document.getElementById('packout-search');
+        if (el) el.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const activeModeId = db.activeModeId;
+  const activeMode = S.getMode(db, activeModeId);
+  const isAll = Boolean(activeMode && activeMode.isAll);
+  const searchResults = useMemo(() => S.searchItems(db, query), [db, query]);
+  const stats = useMemo(() => packedStats(db), [db]);
+
+  /* ---------------- mutation helpers (all immutable + timestamped) ---------------- */
+  const mut = (fn) => (...args) => setDb((d) => fn(d, ...args));
+  const onAddItems = mut(S.addItems);
+  const onMoveItem = mut(S.moveItem);
+  const onCycleState = mut(S.cycleItemState);
+  const onToggleMode = mut(S.toggleEntityMode);
+  const onAddContainer = mut(S.addContainer);
+  const onUpdateContainer = mut(S.updateContainer);
+  const onMoveContainer = mut(S.moveContainer);
+  const onSelectMode = mut(S.setActiveMode);
+  const onUpdateMode = mut(S.updateMode);
+
+  const onDeleteItem = (id) =>
+    commitUndoable((d) => S.deleteItem(d, id), 'Item deleted');
+  const onDeleteContainer = (id) =>
+    commitUndoable((d) => S.deleteContainer(d, id), 'Container deleted');
+  const onDeleteMode = (id) =>
+    commitUndoable((d) => S.deleteMode(d, id), 'Packout mode deleted');
+
+  const onAddMode = (name, emoji) => {
+    setDb((d) => S.addMode(d, name, emoji));
+    showToast(`Mode “${name}” created — tag items & containers to include them`);
+  };
+
+  const onPackSubtree = (containerId) => {
+    const before = S.roomCheckItems(dbRef.current).filter((i) => {
+      const chain = i.containerId ? S.containerPath(dbRef.current, i.containerId) : [];
+      return i.state === 'unpacked' && (i.containerId === containerId || chain.some((c) => c.id === containerId));
+    }).length;
+    if (!before) return;
+    commitUndoable((d) => S.packSubtree(d, containerId), `Marked ${before} item(s) packed`);
+  };
+
+  const onMoveItemsBulk = (moves) => {
+    commitUndoable(
+      (d) => moves.reduce((acc, m) => S.moveItem(acc, m.item.id, m.toId), d),
+      `${moves.length} item(s) moved into place`,
+    );
+  };
+
+  const onMarkAllPacked = () => {
+    const ids = S.roomCheckItems(dbRef.current).map((i) => i.id);
+    if (!ids.length) return;
+    commitUndoable((d) => S.packItems(d, ids, ['unpacked', 'out']), `All ${ids.length} item(s) marked packed`);
+  };
+
+  const onClearPile = () => {
+    if (!window.confirm('Delete all unassigned items?')) return;
+    commitUndoable(
+      (d) => ({
+        ...d,
+        sample: false,
+        lastUpdated: new Date().toISOString(),
+        items: d.items.filter((i) => i.containerId),
+      }),
+      'Brain dump cleared',
+    );
+  };
+
+  /* ---------------- backup / sample / restore ---------------- */
+  const onExport = () => {
+    downloadJson(db, S.exportFileName());
+    showToast('Backup downloaded');
+  };
+
+  const onImportFile = async (file) => {
+    try {
+      const text = await file.text();
+      const next = S.importDb(text);
+      pushSnapshot(dbRef.current, { force: true });
+      pushUndo();
+      setDb(next);
+      showToast('Backup imported', { label: 'Undo', onAction: undo });
+    } catch (err) {
+      window.alert(`Import failed: ${err.message}`);
+    }
+  };
+
+  const onClearSample = () => {
+    pushSnapshot(dbRef.current, { force: true });
+    commitUndoable((d) => S.clearSample(d), 'Cleared — fresh start with your packout modes');
+    setSettingsOpen(false);
+  };
+
+  const onLoadSample = () => {
+    pushSnapshot(dbRef.current, { force: true });
+    commitUndoable((d) => S.reloadSample(d), 'Sample trip loaded');
+    setSettingsOpen(false);
+  };
+
+  const onRestorePoint = (entry) => {
+    pushSnapshot(dbRef.current, { force: true });
+    pushUndo();
+    setDb(restorePointDb(entry));
+    showToast('Restore point applied', { label: 'Undo', onAction: undo });
+    setSettingsOpen(false);
+  };
+
+  /* ---------------- search jump ---------------- */
+  const flashIntoView = (el) => {
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.classList.add('ring-2', 'ring-sky-400', 'ring-offset-2');
+    setTimeout(() => el.classList.remove('ring-2', 'ring-sky-400', 'ring-offset-2'), 1800);
+  };
+
+  const onJump = (itemId) => {
+    setQuery('');
+    setTimeout(() => {
+      let el = document.getElementById(`item-${itemId}`);
+      if (!el && roomCheck) {
+        setRoomCheck(false);
+        setTimeout(() => {
+          const retry = document.getElementById(`item-${itemId}`);
+          if (retry) flashIntoView(retry);
+        }, 80);
+        return;
+      }
+      if (el) flashIntoView(el);
+    }, 60);
+  };
+
+  /* ---------------- derived views ---------------- */
+  const topLevel = S.childContainers(db, null).filter((c) =>
+    roomCheck ? hasVisibleContent(db, c.id, true) : true,
+  );
+  const unassigned = db.items.filter((i) => !i.containerId);
+  const visibleUnassigned = roomCheck ? unassigned.filter((i) => i.state !== 'packed') : unassigned;
+  const roomItems = S.roomCheckItems(db);
+  const hasAnything = db.items.length > 0 || db.containers.length > 0;
+
+  const onSyncClick = () => {
+    if (sync.connected) sync.syncNow({ interactive: true });
+    else if (!sync.getClientId()) setSettingsOpen(true);
+    else sync.connect();
+  };
+
+  /* ---------------- render ---------------- */
+  return (
+    <div className="min-h-screen bg-ink-100 pb-[calc(env(safe-area-inset-bottom)+5.5rem)]">
+      <TopBar
+        query={query}
+        setQuery={setQuery}
+        searchResults={searchResults}
+        onJump={onJump}
+        roomCheck={roomCheck}
+        onToggleRoomCheck={() => setRoomCheck((v) => !v)}
+        sync={sync}
+        onSyncClick={onSyncClick}
+        onOpenSettings={() => setSettingsOpen(true)}
+      />
+
+      <main className="mx-auto max-w-5xl space-y-4 px-3 py-4 sm:px-4">
+        {/* modes */}
+        <ModeSwitcher
+          db={db}
+          activeModeId={activeModeId}
+          onSelect={onSelectMode}
+          onManage={() => setModesOpen(true)}
+          onAddMode={() => {
+            const name = window.prompt('Name for the new packout mode (e.g. “Day Trip”):');
+            if (name && name.trim()) onAddMode(name.trim(), '📦');
+          }}
+        />
+
+        {/* trip readiness */}
+        <StatsStrip db={db} stats={stats} activeModeId={activeModeId} isAll={isAll} roomCheck={roomCheck} />
+
+        {/* transition checklist */}
+        {!isAll && (
+          <TransitionBanner
+            db={db}
+            activeModeId={activeModeId}
+            onMoveItem={onMoveItem}
+            onMoveContainer={onMoveContainer}
+            onMoveItemsBulk={onMoveItemsBulk}
+          />
+        )}
+
+        {/* capture */}
+        <BrainDumpInput onAddItems={onAddItems} />
+
+        {/* room check summary */}
+        {roomCheck && (
+          <div className="flex flex-wrap items-center gap-2.5 rounded-2xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-[13px] text-amber-900 shadow-card">
+            <ClipboardCheck size={17} className="shrink-0 text-amber-600" />
+            <p className="flex-1 min-w-[14rem]">
+              {roomItems.length === 0 ? (
+                <>
+                  <span className="font-semibold">🎉 Room check clear</span> — nothing left behind. You're good to
+                  close that door.
+                </>
+              ) : (
+                <>
+                  <span className="font-semibold">Re-pack / room check:</span> showing only{' '}
+                  <strong>{roomItems.filter((i) => i.state === 'unpacked').length} unpacked</strong> and{' '}
+                  <strong>{roomItems.filter((i) => i.state === 'out').length} in use / out</strong> items. Tap a state
+                  badge to tick things off.
+                </>
+              )}
+            </p>
+            {roomItems.length > 0 && (
+              <button
+                type="button"
+                onClick={onMarkAllPacked}
+                className="inline-flex items-center gap-1.5 rounded-full bg-amber-500 px-3 py-1.5 text-[12px] font-semibold text-white transition hover:bg-amber-600"
+                title="I walked the room — mark everything as packed (undo available)"
+              >
+                <Check size={13} />
+                Mark all packed
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* containers */}
+        {hasAnything ? (
+          <>
+            {topLevel.length > 0 ? (
+              <div className="grid gap-3 sm:grid-cols-2">
+                {topLevel.map((container) => (
+                  <ContainerCard
+                    key={container.id}
+                    db={db}
+                    container={container}
+                    roomCheck={roomCheck}
+                    activeModeId={activeModeId}
+                    onAddContainer={onAddContainer}
+                    onUpdateContainer={onUpdateContainer}
+                    onMoveContainer={onMoveContainer}
+                    onDeleteContainer={onDeleteContainer}
+                    onMoveItem={onMoveItem}
+                    onCycleState={onCycleState}
+                    onDeleteItem={onDeleteItem}
+                    onToggleMode={onToggleMode}
+                    onPackSubtree={onPackSubtree}
+                  />
+                ))}
+              </div>
+            ) : (
+              <p className="rounded-2xl border border-dashed border-ink-300 bg-white/60 px-4 py-3 text-[13px] text-ink-500">
+                {roomCheck
+                  ? 'Nothing left to re-pack in your containers. 🎉'
+                  : 'No containers yet — add one below or nest one inside an existing container.'}
+              </p>
+            )}
+
+            {(visibleUnassigned.length > 0 || !roomCheck) && (
+              <UnassignedPile
+                db={db}
+                items={visibleUnassigned}
+                activeModeId={activeModeId}
+                onMoveItem={onMoveItem}
+                onCycleState={onCycleState}
+                onDeleteItem={onDeleteItem}
+                onToggleMode={onToggleMode}
+                onClearPile={onClearPile}
+              />
+            )}
+          </>
+        ) : (
+          <div className="rounded-3xl border border-dashed border-ink-300 bg-white/70 px-6 py-10 text-center">
+            <PackageOpen size={36} className="mx-auto text-ink-300" />
+            <h2 className="mt-3 text-[17px] font-semibold text-ink-800">Empty suitcase, empty mind</h2>
+            <p className="mx-auto mt-1.5 max-w-md text-[13px] leading-relaxed text-ink-500">
+              Brain-dump everything you're thinking about above, then organize into containers —{' '}
+              <span className="font-medium text-ink-700">Checked Suitcase → Packing Cube</span>, that kind of thing.
+              Or load the sample trip from Settings to see how it works.
+            </p>
+          </div>
+        )}
+
+        {/* add top-level container */}
+        {hasAnything && <AddTopLevelContainer onAddContainer={(name) => onAddContainer(name, null)} />}
+      </main>
+
+      {/* footer */}
+      <footer className="mx-auto flex max-w-5xl flex-wrap items-center justify-center gap-2 px-3 pb-6 pt-2 text-[11px] text-ink-400 sm:px-4">
+        {installPrompt && (
+          <button
+            type="button"
+            onClick={async () => {
+              installPrompt.prompt();
+              await installPrompt.userChoice;
+              setInstallPrompt(null);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-full border border-sky-300 bg-white px-3 py-1.5 font-semibold text-sky-700"
+          >
+            <Download size={12} />
+            Install Packout on this device
+          </button>
+        )}
+        <p>
+          {db.sample ? (
+            <>
+              Showing sample data ·{' '}
+              <button
+                type="button"
+                onClick={() => {
+                  if (window.confirm('Clear the sample trip and start with an empty list?')) onClearSample();
+                }}
+                className="font-medium text-ink-500 underline underline-offset-2 hover:text-ink-700"
+              >
+                Clear sample data
+              </button>
+            </>
+          ) : (
+            <>
+              Packout · local-first · works offline ·{' '}
+              {sync.connected ? 'Drive sync on' : 'Drive sync off'} · press <kbd className="rounded border border-ink-200 bg-white px-1">/</kbd> to search
+            </>
+          )}
+        </p>
+      </footer>
+
+      {/* toast */}
+      {toast && (
+        <div
+          className="fixed bottom-5 left-1/2 z-[70] flex -translate-x-1/2 items-center gap-2 rounded-full bg-ink-900 py-2.5 pl-4 pr-2 text-[13px] font-medium text-white shadow-2xl"
+          role="status"
+        >
+          {toast.message}
+          {toast.action && (
+            <button
+              type="button"
+              onClick={() => {
+                toast.action.onAction();
+                setToast(null);
+              }}
+              className="inline-flex items-center gap-1 rounded-full bg-white/15 px-3 py-1 text-[12px] font-semibold text-white transition hover:bg-white/25"
+            >
+              <Undo2 size={12} />
+              {toast.action.label}
+            </button>
+          )}
+        </div>
+      )}
+
+      <SettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        sync={sync}
+        db={db}
+        onExport={onExport}
+        onImportFile={onImportFile}
+        onClearSample={onClearSample}
+        onLoadSample={onLoadSample}
+        onRestorePoint={onRestorePoint}
+      />
+
+      <ModesModal
+        open={modesOpen}
+        onClose={() => setModesOpen(false)}
+        db={db}
+        onUpdateMode={onUpdateMode}
+        onDeleteMode={onDeleteMode}
+        onAddMode={onAddMode}
+      />
+
+      <ConflictModal conflict={sync.conflict} onResolve={sync.resolveConflict} />
+    </div>
+  );
+}
+
+/** Trip-readiness strip: packing progress + the counts that matter. */
+function StatsStrip({ db, stats, activeModeId, isAll, roomCheck }) {
+  const modeItems = isAll
+    ? stats.total
+    : db.items.filter((i) => (i.packouts || []).includes(activeModeId)).length;
+  const chips = [
+    { label: `${stats.unpacked} to pack`, cls: 'bg-amber-100 text-amber-800' },
+    { label: `${stats.out} out`, cls: 'bg-violet-100 text-violet-800' },
+    { label: `${stats.unassigned} unassigned`, cls: 'bg-ink-100 text-ink-600' },
+    { label: `${modeItems} in mode`, cls: 'bg-sky-100 text-sky-800' },
+  ];
+
+  return (
+    <section className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-ink-200 bg-white px-3.5 py-2.5 shadow-card sm:px-4">
+      <div className="flex items-center gap-2.5">
+        <div
+          className="relative h-9 w-9 shrink-0 rounded-full"
+          style={{
+            background: `conic-gradient(#10b981 ${stats.percent * 3.6}deg, #e2e8f0 0deg)`,
+          }}
+          title={`${stats.percent}% packed`}
+        >
+          <div className="absolute inset-[3px] flex items-center justify-center rounded-full bg-white text-[9px] font-bold text-ink-700">
+            {stats.percent}%
+          </div>
+        </div>
+        <div>
+          <p className="text-[12px] font-semibold leading-tight text-ink-800">
+            {stats.total === 0
+              ? 'Nothing packed yet'
+              : stats.percent === 100
+                ? 'Fully packed 🎉'
+                : `${stats.packed}/${stats.total} packed`}
+          </p>
+          <p className="text-[10px] leading-tight text-ink-400">
+            {roomCheck ? 'room-check view active' : 'trip readiness'}
+          </p>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {chips.map((chip) => (
+          <span key={chip.label} className={cx('rounded-full px-2.5 py-1 text-[11px] font-semibold', chip.cls)}>
+            {chip.label}
+          </span>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function AddTopLevelContainer({ onAddContainer }) {
+  const [name, setName] = useState('');
+  return (
+    <form
+      className="flex items-center gap-2 rounded-2xl border border-dashed border-ink-300 bg-white/70 p-2.5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (name.trim()) {
+          onAddContainer(name.trim());
+          setName('');
+        }
+      }}
+    >
+      <input
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        placeholder="+ New top-level container (e.g. “Checked Suitcase”, “Daypack”)"
+        className="flex-1 rounded-xl border border-transparent bg-transparent px-2.5 py-2 text-[14px] text-ink-800 placeholder:text-ink-400 focus:border-sky-300 focus:bg-white focus:outline-none"
+      />
+      <button
+        type="submit"
+        className="inline-flex items-center gap-1.5 rounded-xl bg-ink-900 px-4 py-2 text-[13px] font-semibold text-white"
+      >
+        <Sparkles size={14} />
+        Add container
+      </button>
+    </form>
+  );
+}

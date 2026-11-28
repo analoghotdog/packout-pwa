@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1"
+    />
+    <title>Packout — Travel Packing</title>
+    <meta
+      name="description"
+      content="Nested-container travel packing lists with packout modes. Local-first, offline-capable, Google Drive sync."
+    />
+    <meta name="theme-color" content="#0f172a" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Packout" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="./icons/favicon.svg" />
+    <link rel="apple-touch-icon" href="./icons/icon-180.png" />
+    <style>
+      html { background: #0f172a; }
+      #root { min-height: 100vh; }
+      .boot-splash {
+        display: flex; align-items: center; justify-content: center;
+        height: 100vh; color: #8592b0;
+        font: 500 15px/1.4 ui-sans-serif, system-ui, sans-serif;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root">
+      <div class="boot-splash">Loading Packout…</div>
+    </div>
+    <script type="module" src="./src/main.jsx"></script>
+  </body>
+</html>

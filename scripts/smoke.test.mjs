@@ -1,0 +1,187 @@
+/**
+ * Quick logic smoke tests (no test runner needed):
+ *   node scripts/smoke.test.mjs
+ *
+ * Verifies the state model: nesting limits, transitions, search, backup round-trip.
+ */
+import assert from 'node:assert/strict';
+import {
+  addItems,
+  moveItem,
+  moveContainer,
+  deleteContainer,
+  addContainer,
+  transitionPlan,
+  searchItems,
+  containerDepth,
+  itemBreadcrumb,
+  importDb,
+  cycleItemState,
+  getItem,
+  toggleEntityMode,
+  deleteMode,
+} from '../src/lib/store.js';
+import { sampleDb } from '../src/lib/sampleData.js';
+import { packItems, packSubtree } from '../src/lib/store.js';
+
+let passed = 0;
+const check = (name, fn) => {
+  fn();
+  passed += 1;
+  console.log(`✓ ${name}`);
+};
+
+check('sample data loads with 4 modes and nested containers', () => {
+  const db = sampleDb();
+  assert.equal(db.modes.length, 4);
+  assert.ok(db.containers.length >= 6);
+  assert.equal(containerDepth(db, 'c-satchel'), 2); // nested inside Carry-On
+});
+
+check('brain dump splits on commas and newlines', () => {
+  let db = sampleDb();
+  db = addItems(db, 'sun hat, bug spray\npower strip; laundry pods');
+  const names = db.items.map((i) => i.name);
+  assert.ok(names.includes('sun hat'));
+  assert.ok(names.includes('bug spray'));
+  assert.ok(names.includes('power strip'));
+  assert.ok(names.includes('laundry pods'));
+  assert.equal(db.items.filter((i) => !i.containerId).length >= 4, true);
+});
+
+check('transition plan reproduces the spec example (Passport & Power Bank → Small Satchel for Walking Around)', () => {
+  const db = sampleDb();
+  const { itemMoves, containerMoves } = transitionPlan(db, 'mode-walk');
+  const names = itemMoves.map((m) => m.item.name).sort();
+  assert.deepEqual(
+    names,
+    ['Passport', 'Power Bank 20000mAh', 'Prescription Meds', 'Sunscreen SPF50'].sort(),
+  );
+  for (const move of itemMoves.filter((m) => ['i-passport', 'i-powerbank'].includes(m.item.id))) {
+    assert.equal(move.fromId, 'c-carryon');
+    assert.equal(move.toId, 'c-satchel');
+  }
+  // Small Satchel + Tech Pouch live inside the Carry-On which is not in Walking mode
+  const movedContainers = containerMoves.map((m) => m.container.id).sort();
+  assert.deepEqual(movedContainers, ['c-satchel', 'c-tech']);
+});
+
+check('no transition moves in All Gear mode', () => {
+  const db = sampleDb();
+  const { itemMoves, containerMoves } = transitionPlan(db, 'mode-all');
+  assert.equal(itemMoves.length, 0);
+  assert.equal(containerMoves.length, 0);
+});
+
+check('explicit mode targets win over suggestions', () => {
+  let db = sampleDb();
+  db = moveItem(db, 'i-passport', 'c-satchel');
+  const { itemMoves } = transitionPlan(db, 'mode-walk');
+  assert.equal(itemMoves.find((m) => m.item.id === 'i-passport'), undefined);
+});
+
+check('container nesting is capped at 3 levels', () => {
+  let db = sampleDb();
+  db = addContainer(db, 'Passport Sleeve', 'c-satchel'); // level 3 — ok
+  const sleeve = db.containers.find((c) => c.name === 'Passport Sleeve');
+  assert.equal(containerDepth(db, sleeve.id), 3);
+  db = addContainer(db, 'Too Deep', sleeve.id); // level 4 — rejected
+  assert.equal(db.containers.find((c) => c.name === 'Too Deep'), undefined);
+});
+
+check('moving a parent updates breadcrumbs of everything inside', () => {
+  let db = sampleDb();
+  assert.match(itemBreadcrumb(db, getItem(db, 'i-passport')), /Small Satchel|Carry-On/);
+  db = moveContainer(db, 'c-satchel', null); // take out to top level
+  const crumb = itemBreadcrumb(db, getItem(db, 'i-boardingpass'));
+  assert.equal(crumb, 'Boarding Pass (printed) → Small Satchel');
+});
+
+check('cannot move a container into its own descendant', () => {
+  const db = sampleDb();
+  const after = moveContainer(db, 'c-carryon', 'c-satchel');
+  assert.equal(after.containers.find((c) => c.id === 'c-carryon').parentId, null);
+});
+
+check('delete container keeps items (moved up one level)', () => {
+  let db = sampleDb();
+  const before = db.items.filter((i) => i.containerId === 'c-tech').length;
+  db = deleteContainer(db, 'c-tech');
+  const nowInCarryon = db.items.filter((i) => i.containerId === 'c-carryon').length;
+  assert.ok(before > 0);
+  assert.ok(nowInCarryon > 0);
+});
+
+check('item state cycles unpacked → packed → out → unpacked', () => {
+  let db = sampleDb();
+  db = cycleItemState(db, 'i-adapter');
+  assert.equal(getItem(db, 'i-adapter').state, 'packed');
+  db = cycleItemState(db, 'i-adapter');
+  assert.equal(getItem(db, 'i-adapter').state, 'out');
+  db = cycleItemState(db, 'i-adapter');
+  assert.equal(getItem(db, 'i-adapter').state, 'unpacked');
+});
+
+check('packout toggles affect membership; deleting a mode cleans up', () => {
+  let db = sampleDb();
+  db = toggleEntityMode(db, 'item', 'i-adapter', 'mode-hotel');
+  assert.ok(getItem(db, 'i-adapter').packouts.includes('mode-hotel'));
+  db = deleteMode(db, 'mode-hotel');
+  assert.equal(getItem(db, 'i-adapter').packouts.includes('mode-hotel'), false);
+  assert.equal(db.modes.find((m) => m.id === 'mode-hotel'), undefined);
+});
+
+check('search returns breadcrumb paths', () => {
+  const db = sampleDb();
+  const results = searchItems(db, 'travel adapter');
+  assert.ok(results.length >= 1);
+  assert.match(results[0].breadcrumb, /Universal Travel Adapter → Tech Pouch → Carry-On Backpack/);
+});
+
+check('JSON export → import round-trip preserves state', () => {
+  const db = sampleDb();
+  const restored = importDb(JSON.stringify(db));
+  assert.equal(restored.items.length, db.items.length);
+  assert.equal(restored.containers.length, db.containers.length);
+  assert.equal(restored.lastUpdated, db.lastUpdated);
+});
+
+check('fuzzy search tolerates typos ("travle adapter")', () => {
+  const db = sampleDb();
+  const results = searchItems(db, 'travle adapter');
+  assert.ok(results.length >= 1);
+  assert.equal(results[0].item.id, 'i-adapter');
+  // Exact matches still rank first.
+  assert.equal(searchItems(db, 'passport')[0].item.id, 'i-passport');
+});
+
+check('packSubtree packs a whole bag but leaves "In Use / Out" alone', () => {
+  let db = sampleDb();
+  const before = db.items.filter((i) => i.state === 'unpacked').length;
+  assert.ok(before > 0);
+  db = packSubtree(db, 'c-carryon'); // includes nested Small Satchel + Tech Pouch
+  // Everything inside Carry-On (at any depth) is now packed or out — never unpacked.
+  const stillUnpacked = db.items.filter((i) => {
+    if (i.state !== 'unpacked') return false;
+    let cur = i.containerId ? db.containers.find((c) => c.id === i.containerId) : null;
+    const seen = new Set();
+    while (cur && !seen.has(cur.id)) {
+      seen.add(cur.id);
+      if (cur.id === 'c-carryon') return true;
+      cur = cur.parentId ? db.containers.find((c) => c.id === cur.parentId) : null;
+    }
+    return false;
+  });
+  assert.equal(stillUnpacked.length, 0);
+  // "In Use / Out" items keep their state (they're still on the desk).
+  assert.ok(db.items.some((i) => i.state === 'out'));
+});
+
+check('packItems with out-state covers room-check bulk actions', () => {
+  let db = sampleDb();
+  const ids = db.items.filter((i) => i.state !== 'packed').map((i) => i.id);
+  db = packItems(db, ids, ['unpacked', 'out']);
+  assert.equal(db.items.filter((i) => i.state !== 'packed').length, 0);
+});
+
+console.log(`\n${passed} checks passed.`);
