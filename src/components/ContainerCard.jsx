@@ -137,6 +137,7 @@ export default function ContainerCard({
   const outCount = subtreeItems.filter((i) => i.state === 'out').length;
 
   const isAllMode = db.modes.find((m) => m.id === activeModeId)?.isAll;
+  const activeSelf = containerInMode(db, container, activeModeId);
 
   const handleDrop = (e) => {
     e.preventDefault();
