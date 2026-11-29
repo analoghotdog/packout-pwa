@@ -19,7 +19,7 @@ Additional screenshots: [walking mode](./screenshots/walk-mode.png) · [settings
 - **Three item states** — `Unpacked → Packed → In Use / Out`. Tap the badge to cycle states, or use Re-pack / Room Check before leaving a hotel or boarding a flight.
 - **“Where is it?” search** — instant breadcrumb paths such as `Travel Adapter → Tech Pouch → Carry-On Backpack [Unpacked]`. Search is typo-tolerant.
 - **Local-first** — every change is saved to `localStorage` immediately. The app remains fully usable offline.
-- **Multiple trips and templates** — save reusable trip templates, start new trips from one, duplicate trips, and switch between trips.
+- **Multiple trips and templates** — switch trips from the main workspace, create blank or duplicate trips, and manage reusable templates separately. Each trip syncs to its own Drive file; templates are stored on this device.
 - **Google Drive sync** — optional per-trip sync with a debounce, status indicators, and conflict resolution. See [SETUP_GOOGLE_DRIVE.md](./SETUP_GOOGLE_DRIVE.md).
 - **Installable PWA** — install Packout from a supported browser and use it from an airplane mode or no-network connection after it has loaded.
 - **Backup and restore** — export/import JSON manually, and use automatic local restore points.

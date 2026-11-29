@@ -12,9 +12,6 @@ import {
   KeyRound,
   Info,
   History,
-  CopyPlus,
-  BookmarkPlus,
-  Plane,
 } from 'lucide-react';
 import Modal from './Modal.jsx';
 import { cx, formatTime } from '../lib/ui.js';
@@ -27,13 +24,8 @@ export default function SettingsModal({
   onClose,
   sync,
   db,
-  tripCatalog,
+  activeTrip,
   activeTripId,
-  onSwitchTrip,
-  onCreateTrip,
-  onDuplicateTrip,
-  onSaveAsTemplate,
-  onStartFromTemplate,
   onExport,
   onImportFile,
   onClearSample,
@@ -43,7 +35,6 @@ export default function SettingsModal({
   const [clientId, setClientId] = useState('');
   const [savedFlash, setSavedFlash] = useState(false);
   const [history, setHistory] = useState([]);
-  const activeTrip = tripCatalog.trips.find((trip) => trip.id === activeTripId);
 
   useEffect(() => {
     if (open) {
@@ -71,75 +62,6 @@ export default function SettingsModal({
 
   return (
     <Modal open={open} onClose={onClose} title="Settings & Backup">
-      <section>
-        <h3 className="flex items-center gap-2 text-[14px] font-semibold text-ink-900">
-          <Plane size={15} className="text-sky-600" />
-          Trips & templates
-        </h3>
-        <p className="mt-1 text-[12px] leading-relaxed text-ink-500">
-          Each trip syncs to its own Google Drive file. Templates are saved on this device.
-        </p>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <label className="sr-only" htmlFor="active-trip">Current trip</label>
-          <select
-            id="active-trip"
-            value={activeTripId}
-            onChange={(event) => onSwitchTrip(event.target.value)}
-            className="min-w-0 flex-1 rounded-xl border border-ink-200 bg-white px-3 py-2 text-[12px] text-ink-700"
-          >
-            {tripCatalog.trips.filter((trip) => trip.type === 'trip').map((trip) => (
-              <option key={trip.id} value={trip.id}>{trip.name}</option>
-            ))}
-          </select>
-          <button
-            type="button"
-            onClick={onDuplicateTrip}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-ink-200 px-3 py-2 text-[12px] font-medium text-ink-700"
-          >
-            <CopyPlus size={13} />
-            Duplicate
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              const name = window.prompt('Name for the new trip:', 'New trip');
-              if (name && name.trim()) onCreateTrip(name.trim());
-            }}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-ink-200 px-3 py-2 text-[12px] font-medium text-ink-700"
-          >
-            <Plane size={13} />
-            New trip
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              const name = window.prompt('Name for this template:', 'Reusable trip');
-              if (name && name.trim()) onSaveAsTemplate(name.trim());
-            }}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-ink-200 px-3 py-2 text-[12px] font-medium text-ink-700"
-          >
-            <BookmarkPlus size={13} />
-            Save as template
-          </button>
-        </div>
-        {tripCatalog.trips.some((trip) => trip.type === 'template') && (
-          <ul className="mt-3 space-y-1.5">
-            {tripCatalog.trips.filter((trip) => trip.type === 'template').map((template) => (
-              <li key={template.id} className="flex items-center justify-between gap-2 rounded-xl bg-ink-50 px-3 py-2">
-                <span className="min-w-0 truncate text-[12px] font-medium text-ink-700">{template.name}</span>
-                <button
-                  type="button"
-                  onClick={() => onStartFromTemplate(template.id)}
-                  className="shrink-0 rounded-lg bg-sky-600 px-2.5 py-1.5 text-[11px] font-semibold text-white"
-                >
-                  Start trip
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
       {/* ---------- Google Drive ---------- */}
       <section>
         <h3 className="flex items-center gap-2 text-[14px] font-semibold text-ink-900">

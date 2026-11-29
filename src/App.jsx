@@ -25,6 +25,8 @@ import ModesModal from './components/ModesModal.jsx';
 import ConflictModal from './components/ConflictModal.jsx';
 import ChecklistExportModal from './components/ChecklistExportModal.jsx';
 import ChecklistPrintView from './components/ChecklistPrintView.jsx';
+import TripSwitcher from './components/TripSwitcher.jsx';
+import TripsModal from './components/TripsModal.jsx';
 import {
   ClipboardCheck,
   Sparkles,
@@ -58,6 +60,7 @@ export default function App() {
   const [brainDumpText, setBrainDumpText] = useState('');
   const [roomCheck, setRoomCheck] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [tripsOpen, setTripsOpen] = useState(false);
   const [checklistExportOpen, setChecklistExportOpen] = useState(false);
   const [printChecklist, setPrintChecklist] = useState(null);
   const [modesOpen, setModesOpen] = useState(false);
@@ -381,11 +384,11 @@ export default function App() {
     showToast(`Created ${trip.name}`);
   };
 
-  const onDuplicateTrip = () => {
+  const onDuplicateTrip = (name) => {
     const catalog = tripCatalogRef.current;
     const source = catalog.trips.find((trip) => trip.id === catalog.activeTripId);
     if (!source) return;
-    const trip = cloneTripRecord(`${source.name} copy`, dbRef.current);
+    const trip = cloneTripRecord(name || `${source.name} copy`, dbRef.current);
     activateTrip(trip, { ...catalog, activeTripId: trip.id, trips: [...catalog.trips, trip] });
     showToast(`Duplicated as ${trip.name}`);
   };
@@ -396,11 +399,11 @@ export default function App() {
     showToast(`Saved ${template.name} as a template`);
   };
 
-  const onStartFromTemplate = (templateId) => {
+  const onStartFromTemplate = (templateId, name) => {
     const catalog = tripCatalogRef.current;
     const template = catalog.trips.find((trip) => trip.id === templateId && trip.type === 'template');
     if (!template) return;
-    const trip = cloneTripRecord(template.name, loadTripDb(template.id));
+    const trip = cloneTripRecord(name || template.name, loadTripDb(template.id));
     activateTrip(trip, { ...catalog, activeTripId: trip.id, trips: [...catalog.trips, trip] });
     showToast(`Started ${trip.name}`);
   };
@@ -627,6 +630,15 @@ export default function App() {
     </div>
   );
 
+  const tripSwitcher = (
+    <TripSwitcher
+      trips={tripCatalog.trips.filter((trip) => trip.type === 'trip')}
+      activeTripId={activeTrip.id}
+      onSwitchTrip={onSwitchTrip}
+      onOpenManager={() => setTripsOpen(true)}
+    />
+  );
+
   const readinessStrip = (
     <StatsStrip
       db={db}
@@ -851,6 +863,7 @@ export default function App() {
               />
             </aside>
             <div className="min-w-0 space-y-4">
+              {tripSwitcher}
               {modeSwitcher}
               {readinessStrip}
               {transitionChecklist}
@@ -862,6 +875,7 @@ export default function App() {
         </main>
       ) : (
         <main className="mx-auto max-w-5xl space-y-4 px-3 py-4 sm:px-4">
+          {tripSwitcher}
           {modeSwitcher}
           {readinessStrip}
           {transitionChecklist}
@@ -948,18 +962,27 @@ export default function App() {
         onClose={() => setSettingsOpen(false)}
         sync={sync}
         db={db}
-        tripCatalog={tripCatalog}
+        activeTrip={activeTrip}
         activeTripId={activeTrip.id}
-        onSwitchTrip={onSwitchTrip}
-        onCreateTrip={onCreateTrip}
-        onDuplicateTrip={onDuplicateTrip}
-        onSaveAsTemplate={onSaveAsTemplate}
-        onStartFromTemplate={onStartFromTemplate}
         onExport={onExport}
         onImportFile={onImportFile}
         onClearSample={onClearSample}
         onLoadSample={onLoadSample}
         onRestorePoint={onRestorePoint}
+      />
+
+      <TripsModal
+        open={tripsOpen}
+        onClose={() => setTripsOpen(false)}
+        trips={tripCatalog.trips.filter((trip) => trip.type === 'trip')}
+        templates={tripCatalog.trips.filter((trip) => trip.type === 'template')}
+        activeTripId={activeTrip.id}
+        activeTripName={activeTrip.name}
+        onSwitchTrip={onSwitchTrip}
+        onCreateTrip={onCreateTrip}
+        onDuplicateTrip={onDuplicateTrip}
+        onSaveAsTemplate={onSaveAsTemplate}
+        onStartFromTemplate={onStartFromTemplate}
       />
 
       <ModesModal
