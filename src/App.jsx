@@ -17,6 +17,7 @@ import {
 
 import TopBar from './components/TopBar.jsx';
 import ModeSwitcher from './components/ModeSwitcher.jsx';
+import ModeItemsView from './components/ModeItemsView.jsx';
 import TransitionBanner from './components/TransitionBanner.jsx';
 import { BrainDumpInput, UnassignedPile } from './components/BrainDump.jsx';
 import ContainerCard, { hasModeContent, hasVisibleContent } from './components/ContainerCard.jsx';
@@ -839,7 +840,13 @@ export default function App() {
         list={readinessList}
       />
 
-      {sidebar ? (
+      {!isAll && activeMode ? (
+        <main className="mx-auto max-w-5xl space-y-4 px-3 py-4 sm:px-4">
+          {tripSwitcher}
+          {modeSwitcher}
+          <ModeItemsView db={db} mode={activeMode} />
+        </main>
+      ) : sidebar ? (
         <main className="mx-auto max-w-[90rem] px-3 py-4 sm:px-4">
           <div className="grid grid-cols-[22rem_minmax(0,1fr)] items-start gap-4">
             <aside
