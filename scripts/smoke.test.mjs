@@ -254,6 +254,19 @@ check('packSubtree packs a whole bag but leaves "In Use / Out" alone', () => {
   assert.ok(db.items.some((i) => i.state === 'out'));
 });
 
+check('packSubtree respects the selected mode', () => {
+  const db = {
+    ...sampleDb(),
+    items: [
+      { id: 'mode-item', name: 'Mode item', containerId: 'c-carryon', state: 'unpacked', packouts: ['mode-flight'] },
+      { id: 'other-item', name: 'Other item', containerId: 'c-carryon', state: 'unpacked', packouts: ['mode-walk'] },
+    ],
+  };
+  const next = packSubtree(db, 'c-carryon', 'mode-flight');
+  assert.equal(next.items.find((item) => item.id === 'mode-item').state, 'packed');
+  assert.equal(next.items.find((item) => item.id === 'other-item').state, 'unpacked');
+});
+
 check('packItems with out-state covers room-check bulk actions', () => {
   let db = sampleDb();
   const ids = db.items.filter((i) => i.state !== 'packed').map((i) => i.id);

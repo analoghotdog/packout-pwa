@@ -46,6 +46,14 @@ export function hasVisibleContent(db, containerId, roomCheck) {
   return childContainers(db, containerId).some((c) => hasVisibleContent(db, c.id, roomCheck));
 }
 
+export function hasModeContent(db, containerId, modeId) {
+  const container = db.containers.find((entry) => entry.id === containerId);
+  if (!container) return false;
+  if (containerInMode(db, container, modeId)) return true;
+  if (itemsIn(db, containerId).some((item) => itemInMode(db, item, modeId))) return true;
+  return childContainers(db, containerId).some((child) => hasModeContent(db, child.id, modeId));
+}
+
 /**
  * A container card. Recursive: nested containers render inside their parent
  * (up to 3 levels). Drop target for items and containers; drag-and-drop AND
@@ -106,10 +114,12 @@ export default function ContainerCard({
 
   const depth = containerDepth(db, container.id);
   const children = childContainers(db, container.id).filter((c) =>
-    roomCheck ? hasVisibleContent(db, c.id, true) : true,
+    (!roomCheck || hasVisibleContent(db, c.id, true)) && hasModeContent(db, c.id, activeModeId),
   );
   const allItems = itemsIn(db, container.id);
-  const items = roomCheck ? allItems.filter((i) => i.state !== 'packed') : allItems;
+  const items = allItems.filter(
+    (item) => (!roomCheck || item.state !== 'packed') && itemInMode(db, item, activeModeId),
+  );
 
   // Whole-subtree stats (this container + everything nested inside it).
   const subtreeIds = [];
@@ -121,12 +131,10 @@ export default function ContainerCard({
   const subtreeIdSet = new Set(subtreeIds);
   const subtreeItems = db.items.filter((i) => subtreeIdSet.has(i.id));
   const sub = packedStats({ ...db, items: subtreeItems });
-  const toPackCount = subtreeItems.filter((i) => i.state === 'unpacked').length;
+  const toPackCount = subtreeItems.filter(
+    (item) => item.state === 'unpacked' && itemInMode(db, item, activeModeId),
+  ).length;
   const outCount = subtreeItems.filter((i) => i.state === 'out').length;
-
-  const activeSelf = containerInMode(db, container, activeModeId);
-  const anyActiveItem = allItems.some((i) => itemInMode(db, i, activeModeId));
-  const dimmed = !activeSelf && !anyActiveItem;
 
   const isAllMode = db.modes.find((m) => m.id === activeModeId)?.isAll;
 
@@ -179,7 +187,6 @@ export default function ContainerCard({
         className,
         dragOver ? 'border-sky-400 ring-2 ring-sky-200' : 'border-ink-200',
         moveHighlight && 'ring-2 ring-emerald-300',
-        dimmed && 'opacity-45',
         depth === 1 ? 'p-2 sm:p-4' : 'border-dashed bg-ink-50/60 p-1.5 sm:p-3',
       )}
       style={container.color ? { borderLeftWidth: '4px', borderLeftColor: container.color } : undefined}
@@ -360,7 +367,7 @@ export default function ContainerCard({
           {toPackCount > 0 && (
             <button
               type="button"
-              onClick={() => onPackSubtree(container.id)}
+              onClick={() => onPackSubtree(container.id, activeModeId)}
               className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1.5 text-[11px] font-semibold text-emerald-700 transition hover:bg-emerald-100"
               title={`Mark all ${toPackCount} unpacked item(s) inside as packed`}
             >

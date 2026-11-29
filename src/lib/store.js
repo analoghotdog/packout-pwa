@@ -531,12 +531,12 @@ export function packItems(db, ids, states = ['unpacked']) {
   });
 }
 
-/** Pack every unpacked item in a container and everything nested inside it. */
-export function packSubtree(db, containerId) {
+/** Pack unpacked items in a container subtree, optionally limited to a mode. */
+export function packSubtree(db, containerId, modeId) {
   const ids = [];
   const walk = (cid) => {
     for (const item of itemsIn(db, cid)) {
-      if (item.state === 'unpacked') ids.push(item.id);
+      if (item.state === 'unpacked' && itemInMode(db, item, modeId)) ids.push(item.id);
     }
     for (const child of childContainers(db, cid)) walk(child.id);
   };

@@ -19,12 +19,13 @@ import TopBar from './components/TopBar.jsx';
 import ModeSwitcher from './components/ModeSwitcher.jsx';
 import TransitionBanner from './components/TransitionBanner.jsx';
 import { BrainDumpInput, UnassignedPile } from './components/BrainDump.jsx';
-import ContainerCard, { hasVisibleContent } from './components/ContainerCard.jsx';
+import ContainerCard, { hasModeContent, hasVisibleContent } from './components/ContainerCard.jsx';
 import SettingsModal from './components/SettingsModal.jsx';
 import ModesModal from './components/ModesModal.jsx';
 import ConflictModal from './components/ConflictModal.jsx';
 import ChecklistExportModal from './components/ChecklistExportModal.jsx';
 import ChecklistPrintView from './components/ChecklistPrintView.jsx';
+import ReadinessDetailsModal from './components/ReadinessDetailsModal.jsx';
 import TripSwitcher from './components/TripSwitcher.jsx';
 import TripsModal from './components/TripsModal.jsx';
 import {
@@ -63,6 +64,7 @@ export default function App() {
   const [tripsOpen, setTripsOpen] = useState(false);
   const [checklistExportOpen, setChecklistExportOpen] = useState(false);
   const [printChecklist, setPrintChecklist] = useState(null);
+  const [readinessList, setReadinessList] = useState(null);
   const [modesOpen, setModesOpen] = useState(false);
   const [focusedContainerId, setFocusedContainerId] = useState(null);
   const [expandedContainerIds, setExpandedContainerIds] = useState(new Set());
@@ -315,13 +317,15 @@ export default function App() {
     showToast(`Mode “${name}” created — tag items & containers to include them`);
   };
 
-  const onPackSubtree = (containerId) => {
-    const before = S.roomCheckItems(dbRef.current).filter((i) => {
-      const chain = i.containerId ? S.containerPath(dbRef.current, i.containerId) : [];
-      return i.state === 'unpacked' && (i.containerId === containerId || chain.some((c) => c.id === containerId));
+  const onPackSubtree = (containerId, modeId) => {
+    const currentDb = dbRef.current;
+    const before = S.roomCheckItems(currentDb).filter((item) => {
+      const chain = item.containerId ? S.containerPath(currentDb, item.containerId) : [];
+      return item.state === 'unpacked' && S.itemInMode(currentDb, item, modeId) &&
+        (item.containerId === containerId || chain.some((container) => container.id === containerId));
     }).length;
     if (!before) return;
-    commitUndoable((d) => S.packSubtree(d, containerId), `Marked ${before} item(s) packed`);
+    commitUndoable((d) => S.packSubtree(d, containerId, modeId), `Marked ${before} item(s) packed`);
   };
 
   const onMoveItemsBulk = (moves) => {
@@ -466,26 +470,14 @@ export default function App() {
     }, 120);
   };
 
-  const scrollToUnassigned = () => {
-    const pile = document.getElementById('unassigned-pile');
-    if (pile) {
-      pile.scrollIntoView({ behavior: 'smooth' });
-      return;
-    }
-    if (roomCheck) {
-      setRoomCheck(false);
-      setTimeout(() => {
-        document.getElementById('unassigned-pile')?.scrollIntoView({ behavior: 'smooth' });
-      }, 120);
-    }
-  };
-
   /* ---------------- derived views ---------------- */
   const topLevel = S.childContainers(db, null).filter((c) =>
-    roomCheck ? hasVisibleContent(db, c.id, true) : true,
+    (!roomCheck || hasVisibleContent(db, c.id, true)) && hasModeContent(db, c.id, activeModeId),
   );
   const unassigned = db.items.filter((i) => !i.containerId);
-  const visibleUnassigned = roomCheck ? unassigned.filter((i) => i.state !== 'packed') : unassigned;
+  const visibleUnassigned = unassigned.filter(
+    (item) => (!roomCheck || item.state !== 'packed') && S.itemInMode(db, item, activeModeId),
+  );
   const roomItems = S.roomCheckItems(db);
   const hasAnything = db.items.length > 0 || db.containers.length > 0;
   const sidebar = wide && layout === 'organise';
@@ -646,7 +638,7 @@ export default function App() {
       activeModeId={activeModeId}
       isAll={isAll}
       roomCheck={roomCheck}
-      onJumpToUnassigned={scrollToUnassigned}
+      onOpenList={setReadinessList}
       sidebar={sidebar}
     />
   );
@@ -778,7 +770,9 @@ export default function App() {
         <p className="rounded-2xl border border-dashed border-ink-300 bg-white/60 px-4 py-3 text-[13px] text-ink-500">
           {roomCheck
             ? 'Nothing left to re-pack in your containers. 🎉'
-            : 'No containers yet — add one below or nest one inside an existing container.'}
+            : !isAll && db.containers.length > 0
+              ? 'No containers in this mode.'
+              : 'No containers yet — add one below or nest one inside an existing container.'}
         </p>
       )}
 
@@ -836,6 +830,13 @@ export default function App() {
         title={printChecklist?.title}
         tripName={printChecklist?.tripName}
         printedAt={printChecklist?.printedAt}
+      />
+      <ReadinessDetailsModal
+        open={Boolean(readinessList)}
+        onClose={() => setReadinessList(null)}
+        db={db}
+        activeModeId={activeModeId}
+        list={readinessList}
       />
 
       {sidebar ? (
@@ -1005,15 +1006,15 @@ export default function App() {
 }
 
 /** Trip-readiness strip: packing progress + the counts that matter. */
-function StatsStrip({ db, stats, activeModeId, isAll, roomCheck, onJumpToUnassigned, sidebar = false }) {
+function StatsStrip({ db, stats, activeModeId, isAll, roomCheck, onOpenList }) {
   const modeItems = isAll
     ? stats.total
     : db.items.filter((i) => (i.packouts || []).includes(activeModeId)).length;
   const chips = [
-    { label: `${stats.unpacked} to pack`, cls: 'bg-amber-100 text-amber-800' },
-    { label: `${stats.out} out`, cls: 'bg-violet-100 text-violet-800' },
-    { label: `${stats.unassigned} unassigned`, cls: 'bg-ink-100 text-ink-600' },
-    { label: `${modeItems} in mode`, cls: 'bg-sky-100 text-sky-800' },
+    { list: 'unpacked', label: `${stats.unpacked} to pack`, cls: 'bg-amber-100 text-amber-800' },
+    { list: 'out', label: `${stats.out} out`, cls: 'bg-violet-100 text-violet-800' },
+    { list: 'unassigned', label: `${stats.unassigned} unassigned`, cls: 'bg-ink-100 text-ink-600' },
+    { list: 'mode', label: `${modeItems} in mode`, cls: 'bg-sky-100 text-sky-800' },
   ];
 
   return (
@@ -1044,44 +1045,16 @@ function StatsStrip({ db, stats, activeModeId, isAll, roomCheck, onJumpToUnassig
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
-        {chips.slice(0, 2).map((chip) => (
-          <span
-            key={`mobile-${chip.label}`}
-            className={cx('rounded-full px-2.5 py-1 text-[11px] font-semibold sm:hidden', chip.cls)}
+        {chips.map((chip) => (
+          <button
+            key={chip.list}
+            type="button"
+            onClick={() => onOpenList(chip.list)}
+            className={cx('rounded-full px-2.5 py-1 text-[11px] font-semibold transition hover:ring-2 hover:ring-ink-200', chip.cls)}
+            aria-label={`Show ${chip.label} items`}
           >
             {chip.label}
-          </span>
-        ))}
-        {stats.unassigned > 0 && (
-          <button
-            type="button"
-            onClick={onJumpToUnassigned}
-            className={cx(
-              'rounded-full px-2.5 py-1 text-[11px] font-semibold sm:hidden',
-              chips[2].cls,
-            )}
-          >
-            {chips[2].label}
           </button>
-        )}
-        {chips.map((chip) => (
-          chip === chips[2] && !sidebar ? (
-            <button
-              key={chip.label}
-              type="button"
-              onClick={onJumpToUnassigned}
-              className={cx('hidden rounded-full px-2.5 py-1 text-[11px] font-semibold sm:inline-flex', chip.cls)}
-            >
-              {chip.label}
-            </button>
-          ) : (
-            <span
-              key={chip.label}
-              className={cx('hidden rounded-full px-2.5 py-1 text-[11px] font-semibold sm:inline-flex', chip.cls)}
-            >
-              {chip.label}
-            </span>
-          )
         ))}
       </div>
     </section>
