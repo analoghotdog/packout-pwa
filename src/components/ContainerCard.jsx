@@ -113,6 +113,8 @@ export default function ContainerCard({
   };
 
   const depth = containerDepth(db, container.id);
+  const borderStyle = depth === 1 ? 'border-solid' : depth === 2 ? 'border-dashed' : 'border-dotted border-2';
+  const borderColor = dragOver ? 'border-sky-400' : depth === 3 ? 'border-ink-400' : 'border-ink-300';
   const children = childContainers(db, container.id).filter((c) =>
     (!roomCheck || hasVisibleContent(db, c.id, true)) && hasModeContent(db, c.id, activeModeId),
   );
@@ -184,11 +186,14 @@ export default function ContainerCard({
       }}
       onDrop={handleDrop}
       className={cx(
-        'min-w-0 rounded-2xl border bg-white shadow-card transition',
+        'min-w-0 rounded-2xl bg-white shadow-card transition',
         className,
-        dragOver ? 'border-sky-400 ring-2 ring-sky-200' : 'border-ink-200',
+        'border',
+        borderStyle,
+        borderColor,
+        dragOver && 'ring-2 ring-sky-200',
         moveHighlight && 'ring-2 ring-emerald-300',
-        depth === 1 ? 'p-2 sm:p-4' : 'border-dashed bg-ink-50/60 p-1.5 sm:p-3',
+        depth === 1 ? 'p-2 sm:p-4' : 'bg-ink-50/60 p-1.5 sm:p-3',
       )}
       style={container.color ? { borderLeftWidth: '4px', borderLeftColor: container.color } : undefined}
     >
