@@ -78,6 +78,118 @@ select {
   font-family: inherit;
 }
 
+.print-checklist {
+  display: none;
+}
+
+@media print {
+  @page {
+    margin: 14mm;
+  }
+
+  body {
+    background: #fff !important;
+    color: #111 !important;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  .print-checklist,
+  .print-checklist * {
+    visibility: visible !important;
+  }
+
+  .print-checklist {
+    position: absolute !important;
+    top: 0;
+    left: 0;
+    display: block !important;
+    width: 100%;
+    padding: 0;
+    margin: 0;
+    background: #fff !important;
+    color: #111 !important;
+    font-family: Arial, sans-serif;
+    font-size: 11pt;
+  }
+
+  .print-checklist-header {
+    margin-bottom: 1.2rem;
+    border-bottom: 1px solid #999;
+    padding-bottom: 0.6rem;
+  }
+
+  .print-checklist-header h1 {
+    margin: 0 0 0.3rem;
+    font-size: 22pt;
+  }
+
+  .print-checklist-header p {
+    margin: 0.15rem 0;
+    color: #444;
+    font-size: 9pt;
+  }
+
+  .print-checklist-section {
+    margin: 0 0 1rem;
+    break-inside: avoid;
+  }
+
+  .print-checklist-section h2,
+  .print-checklist-section h3 {
+    margin: 0 0 0.35rem;
+    border-bottom: 1px solid #ccc;
+    padding-bottom: 0.2rem;
+    font-size: 14pt;
+  }
+
+  .print-checklist-level-2,
+  .print-checklist-level-3 {
+    margin: 0.65rem 0 0 1rem;
+  }
+
+  .print-checklist-level-2 h3,
+  .print-checklist-level-3 h3 {
+    font-size: 11pt;
+  }
+
+  .print-checklist-items {
+    display: grid;
+    gap: 0.4rem;
+    padding: 0;
+    margin: 0;
+    list-style: none;
+  }
+
+  .print-checklist-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.55rem;
+    break-inside: avoid;
+  }
+
+  .print-checklist-box {
+    flex: 0 0 0.85rem;
+    width: 0.85rem;
+    height: 0.85rem;
+    margin-top: 0.12rem;
+    border: 1.2px solid #333;
+  }
+
+  .print-checklist-name,
+  .print-checklist-note {
+    display: block;
+  }
+
+  .print-checklist-note {
+    margin-top: 0.1rem;
+    color: #555;
+    font-size: 9pt;
+  }
+}
+
 /* Drag-and-drop affordance */
 [draggable='true'] {
   -webkit-user-drag: element;

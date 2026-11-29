@@ -23,6 +23,7 @@ Additional screenshots: [walking mode](./screenshots/walk-mode.png) · [settings
 - **Google Drive sync** — optional per-trip sync with a debounce, status indicators, and conflict resolution. See [SETUP_GOOGLE_DRIVE.md](./SETUP_GOOGLE_DRIVE.md).
 - **Installable PWA** — install Packout from a supported browser and use it from an airplane mode or no-network connection after it has loaded.
 - **Backup and restore** — export/import JSON manually, and use automatic local restore points.
+- **Printable checklists** — print all items, the current packout mode, or any container and its nested contents; save as PDF through the browser's print dialog.
 - **Sample data** — a realistic international trip is loaded on first launch. Clear it from Settings or the footer.
 
 ## What’s new in v1.1

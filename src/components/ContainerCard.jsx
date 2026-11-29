@@ -12,6 +12,7 @@ import {
   MoreHorizontal,
   ChevronDown,
   ChevronRight,
+  Printer,
 } from 'lucide-react';
 import {
   childContainers,
@@ -66,6 +67,7 @@ export default function ContainerCard({
   onDeleteItem,
   onToggleMode,
   onPackSubtree,
+  onPrintContainer,
   expanded = true,
   onToggleExpanded,
   onSelectContainer,
@@ -325,6 +327,18 @@ export default function ContainerCard({
         </div>
 
         <div className="flex w-full shrink-0 flex-wrap items-center justify-end gap-1 sm:w-auto">
+          <button
+            type="button"
+            onClick={() => onPrintContainer(container.id)}
+            className={cx(
+              'inline-flex items-center gap-1 rounded-lg border border-ink-200 bg-white px-2 py-1.5 text-[11px] font-medium text-ink-500 transition hover:text-sky-700',
+              !mobileOptionsOpen && 'hidden sm:inline-flex',
+            )}
+            title={`Print ${container.name} and its nested items`}
+          >
+            <Printer size={13} />
+            Print
+          </button>
           {(!compact || expanded) && !editing && (
             <button
               type="button"
@@ -488,6 +502,7 @@ export default function ContainerCard({
               onDeleteItem={onDeleteItem}
               onToggleMode={onToggleMode}
               onPackSubtree={onPackSubtree}
+              onPrintContainer={onPrintContainer}
               expanded={expandedContainerIds ? expandedContainerIds.has(child.id) : true}
               onToggleExpanded={onToggleExpanded}
               onSelectContainer={onSelectContainer}

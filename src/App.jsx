@@ -23,7 +23,20 @@ import ContainerCard, { hasVisibleContent } from './components/ContainerCard.jsx
 import SettingsModal from './components/SettingsModal.jsx';
 import ModesModal from './components/ModesModal.jsx';
 import ConflictModal from './components/ConflictModal.jsx';
-import { ClipboardCheck, Sparkles, PackageOpen, Check, Download, Undo2, ChevronsUp, ChevronsDown } from 'lucide-react';
+import ChecklistExportModal from './components/ChecklistExportModal.jsx';
+import ChecklistPrintView from './components/ChecklistPrintView.jsx';
+import {
+  ClipboardCheck,
+  Sparkles,
+  PackageOpen,
+  Check,
+  Download,
+  Undo2,
+  ChevronsUp,
+  ChevronsDown,
+  Printer,
+} from 'lucide-react';
+import { createChecklist } from './lib/checklist.js';
 
 const TOPBAR_OFFSET = '7rem';
 
@@ -45,6 +58,8 @@ export default function App() {
   const [brainDumpText, setBrainDumpText] = useState('');
   const [roomCheck, setRoomCheck] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [checklistExportOpen, setChecklistExportOpen] = useState(false);
+  const [printChecklist, setPrintChecklist] = useState(null);
   const [modesOpen, setModesOpen] = useState(false);
   const [focusedContainerId, setFocusedContainerId] = useState(null);
   const [expandedContainerIds, setExpandedContainerIds] = useState(new Set());
@@ -78,6 +93,16 @@ export default function App() {
   const pauseToastDismiss = () => {
     toastPausedRef.current = true;
     if (toastTimer.current) clearTimeout(toastTimer.current);
+  };
+
+  const onPrintChecklist = ({ title, options }) => {
+    setPrintChecklist({
+      checklist: createChecklist(db, options),
+      title,
+      tripName: activeTrip.name,
+      printedAt: new Date().toLocaleString(),
+    });
+    setChecklistExportOpen(false);
   };
 
   const resumeToastDismiss = () => {
@@ -220,6 +245,23 @@ export default function App() {
       setUpdateReady(false);
     }
   }, [updateReady, showToast]);
+
+  useEffect(() => {
+    if (!printChecklist) return undefined;
+    const previousTitle = document.title;
+    document.title = `${printChecklist.tripName} - ${printChecklist.title}`.replace(/[\\/:*?"<>|]+/g, '-');
+    const clearPrintChecklist = () => {
+      document.title = previousTitle;
+      setPrintChecklist(null);
+    };
+    const timer = setTimeout(() => window.print(), 150);
+    window.addEventListener('afterprint', clearPrintChecklist);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('afterprint', clearPrintChecklist);
+      document.title = previousTitle;
+    };
+  }, [printChecklist]);
 
   // Keyboard shortcuts: "/" focuses search, "?" shows a hint toast.
   useEffect(() => {
@@ -554,6 +596,16 @@ export default function App() {
           }}
         />
       </div>
+      <button
+        type="button"
+        onClick={() => setChecklistExportOpen(true)}
+        aria-label="Print checklist"
+        className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl border border-ink-200 bg-white px-3 text-[12px] font-semibold text-ink-600 transition hover:border-sky-300 hover:text-sky-700"
+        title="Print all items or the current mode"
+      >
+        <Printer size={14} />
+        <span className="hidden sm:inline">Print</span>
+      </button>
       {wide && (
         <div className="inline-flex shrink-0 rounded-xl border border-ink-200 bg-white p-1" aria-label="Layout">
           {['organise', 'pack'].map((option) => (
@@ -701,6 +753,12 @@ export default function App() {
               onDeleteItem={onDeleteItem}
               onToggleMode={onToggleMode}
               onPackSubtree={onPackSubtree}
+              onPrintContainer={(containerId) =>
+                onPrintChecklist({
+                  title: `${S.containerBreadcrumb(db, S.getContainer(db, containerId))} checklist`,
+                  options: { containerId },
+                })
+              }
             />
           ))}
         </div>
@@ -752,6 +810,20 @@ export default function App() {
         onOpenSettings={() => setSettingsOpen(true)}
         canUndo={undoDepth > 0}
         onUndo={undo}
+      />
+
+      <ChecklistExportModal
+        open={checklistExportOpen}
+        onClose={() => setChecklistExportOpen(false)}
+        db={db}
+        activeMode={activeMode}
+        onPrint={onPrintChecklist}
+      />
+      <ChecklistPrintView
+        checklist={printChecklist?.checklist}
+        title={printChecklist?.title}
+        tripName={printChecklist?.tripName}
+        printedAt={printChecklist?.printedAt}
       />
 
       {sidebar ? (

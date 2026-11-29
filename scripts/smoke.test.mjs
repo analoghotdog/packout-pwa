@@ -23,6 +23,7 @@ import {
   deleteMode,
 } from '../src/lib/store.js';
 import { sampleDb } from '../src/lib/sampleData.js';
+import { createChecklist } from '../src/lib/checklist.js';
 import { packItems, packSubtree } from '../src/lib/store.js';
 import { compareItemCopies, countItemStates, getSyncAction } from '../src/lib/syncPolicy.js';
 import {
@@ -186,6 +187,32 @@ check('JSON export → import round-trip preserves state', () => {
   assert.equal(restored.lastUpdated, db.lastUpdated);
 });
 
+check('print checklists include all items or only items directly assigned to the selected mode', () => {
+  const db = sampleDb();
+  const all = createChecklist(db);
+  const walking = createChecklist(db, { modeId: 'mode-walk' });
+  const allIds = [
+    ...all.unassigned.map((item) => item.id),
+    ...all.sections.flatMap((section) => flattenSectionItems(section).map((item) => item.id)),
+  ];
+  const walkingIds = [
+    ...walking.unassigned.map((item) => item.id),
+    ...walking.sections.flatMap((section) => flattenSectionItems(section).map((item) => item.id)),
+  ];
+  assert.equal(all.count, db.items.length);
+  assert.deepEqual(new Set(walkingIds), new Set(db.items.filter((item) => item.packouts.includes('mode-walk')).map((item) => item.id)));
+});
+
+check('container print checklist includes its complete nested subtree and excludes unrelated items', () => {
+  const db = sampleDb();
+  const checklist = createChecklist(db, { containerId: 'c-carryon' });
+  const includedIds = checklist.sections.flatMap((section) => flattenSectionItems(section).map((item) => item.id));
+  assert.ok(includedIds.includes('i-adapter'));
+  assert.ok(includedIds.includes('i-passport'));
+  assert.ok(!includedIds.includes('i-clothes'));
+  assert.equal(checklist.count, includedIds.length);
+});
+
 check('container identity and JSON round-trip preserve icon and colour', () => {
   const db = sampleDb();
   const tech = db.containers.find((container) => container.id === 'c-tech');
@@ -296,3 +323,10 @@ check('trip workspaces migrate existing data and isolate reusable trip copies', 
 });
 
 console.log(`\n${passed} checks passed.`);
+
+function flattenSectionItems(section) {
+  return [
+    ...section.items,
+    ...section.children.flatMap(flattenSectionItems),
+  ];
+}
