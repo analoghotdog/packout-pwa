@@ -579,7 +579,7 @@ export default function App() {
   };
 
   const modeSwitcher = (
-    <div className="flex min-w-0 items-center gap-3">
+    <div className="flex min-w-0 items-start gap-3">
       <div className="min-w-0 flex-1">
         <ModeSwitcher
           db={db}

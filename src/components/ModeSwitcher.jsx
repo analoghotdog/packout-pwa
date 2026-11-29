@@ -10,8 +10,8 @@ export default function ModeSwitcher({ db, activeModeId, onSelect, onManage, onA
     mode.isAll ? db.items.length : db.items.filter((i) => (i.packouts || []).includes(mode.id)).length;
 
   return (
-    <div className="flex items-center gap-2">
-      <div className="flex flex-1 items-center gap-1.5 overflow-x-auto pb-1 [scrollbar-width:thin]">
+    <div className="flex items-start gap-2">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
         {db.modes.map((mode) => {
           const active = mode.id === activeModeId;
           return (

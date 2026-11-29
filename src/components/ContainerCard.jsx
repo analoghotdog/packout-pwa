@@ -193,13 +193,8 @@ export default function ContainerCard({
       style={container.color ? { borderLeftWidth: '4px', borderLeftColor: container.color } : undefined}
     >
       {/* header */}
-      <div
-        className={cx(
-          'flex flex-col gap-2',
-          depth === 1 && '2xl:flex-row 2xl:items-start 2xl:justify-between',
-        )}
-      >
-        <div className="min-w-0 flex-1">
+      <div className="flex flex-col gap-2">
+        <div className="min-w-0">
           <div
             draggable={!editing}
             onDragStart={(e) => {
